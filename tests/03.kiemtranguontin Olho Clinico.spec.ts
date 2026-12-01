@@ -1,27 +1,37 @@
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 // =====================================================
-// CẤU HÌNH CHUNG
+// CẤU HÌNH KIỂM THỬ
 // =====================================================
 
 const source = 'Olho Clinico';
 const MAX_DAYS = 7;
+const MAX_PAGES = 2;
 
 const articleSelector =
   '.row.highlight article:visible, .row.post-list article:visible';
 
 const sections = [
   'Listas de Origens',
-  'Olho Clinico',
+  source,
   'Futebol',
   'Tempo',
   'Taxa de câmbio'
 ];
 
-// Mở màn hình Olho Clinico trước mỗi test case
-test.beforeEach(async ({ page }) => {
+const invalidData = /\b(null|undefined|NaN)\b/i;
 
+const datePattern =
+  /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/;
+
+test.setTimeout(120000);
+
+// =====================================================
+// TRUY CẬP NGUỒN TIN OLHO CLINICO
+// =====================================================
+
+test.beforeEach(async ({ page }) => {
   await page.goto('http://olamoz.co.mz/');
 
   await page.getByRole('link', {
@@ -29,435 +39,20 @@ test.beforeEach(async ({ page }) => {
     exact: true
   }).click();
 
-});
-
-// =====================================================
-// TC03 - KIỂM TRA GIAO DIỆN OLHO CLINICO
-// =====================================================
-
-test('TC03 - Kiểm tra giao diện Olho Clinico', async ({ page }) => {
-
-  console.log('\n===== KIỂM TRA GIAO DIỆN =====');
-
-  for (const name of sections) {
-
-    await expect.soft(
-      page.getByText(name, { exact: true }).first(),
-      `Kiểm tra hiển thị ${name}`
-    ).toBeVisible();
-
-  }
-
-  // Kiểm tra danh sách bài viết
-  await expect.soft(
+  await expect(
     page.locator(articleSelector).first(),
     'Không hiển thị danh sách bài viết'
   ).toBeVisible();
-
-  // Kiểm tra hiển thị nút Tiếp theo
-  await expect.soft(
-    page.getByRole('link', {
-      name: 'Próximo',
-      exact: true
-    }),
-    'Không hiển thị nút Próximo'
-  ).toBeVisible();
-
 });
 
 // =====================================================
-// TC04 - KIỂM TRA DỮ LIỆU OLHO CLINICO
+// HÀM CHUYỂN SANG TRANG TIẾP THEO
 // =====================================================
 
-test('TC04 - Kiểm tra dữ liệu Olho Clinico', async ({ page }) => {
-
-  test.setTimeout(120000);
-
-  // ===================================================
-  // 1. KIỂM TRA DỮ LIỆU BÀI VIẾT
-  // ===================================================
-
-  const articles = page.locator(articleSelector);
-
-  await expect(
-    articles.first(),
-    'Không có dữ liệu bài viết'
-  ).toBeVisible();
-
-  const total = await articles.count();
-
-  console.log('\n===== KIỂM TRA DỮ LIỆU BÀI VIẾT =====');
-  console.log(`Nguồn tin: ${source}`);
-  console.log(`Tổng số bài viết: ${total}`);
-
-  expect.soft(
-    total,
-    'Danh sách bài viết rỗng'
-  ).toBeGreaterThan(0);
-
-  for (let i = 0; i < total; i++) {
-
-    const article = articles.nth(i);
-    const data = await article.innerText();
-
-    const title = data
-      .split('\n')
-      .map(text => text.trim())
-      .find(text => text.length > 0) ?? '';
-
-    console.log(`\n========== BÀI VIẾT ${i + 1} ==========`);
-    console.log(data);
-
-    // Kiểm tra dữ liệu không rỗng
-    expect.soft(
-      data.trim(),
-      `Bài viết ${i + 1}: Dữ liệu rỗng`
-    ).not.toBe('');
-
-    // Kiểm tra tiêu đề
-    expect.soft(
-      title,
-      `Bài viết ${i + 1}: Không có tiêu đề`
-    ).not.toBe('');
-
-    // Kiểm tra dữ liệu bất thường
-    expect.soft(
-      data,
-      `${title}: Dữ liệu không hợp lệ`
-    ).not.toMatch(/\b(null|undefined|NaN)\b/i);
-
-    // Kiểm tra tên nguồn tin
-    expect.soft(
-      data,
-      `${title}: Không hiển thị đúng nguồn tin`
-    ).toContain(source);
-
-    // Kiểm tra có hiển thị ngày giờ đăng bài
-    expect.soft(
-      data,
-      `${title}: Thiếu ngày giờ đăng bài`
-    ).toMatch(
-      /\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}/
-    );
-
-  }
-
-  // ===================================================
-  // 2. KIỂM TRA FUTEBOL, TEMPO, TAXA DE CÂMBIO
-  // ===================================================
-
-  console.log('\n===== KIỂM TRA DỮ LIỆU TIỆN ÍCH =====');
-
-  const widgets = [
-    {
-      name: 'Futebol',
-      pattern: /Futebol\s+\d{1,2}:\d{2}\s+\d{1,2}\/\d{1,2}/i
-    },
-    {
-      name: 'Tempo',
-      pattern: /Tempo\s+(?:-?\d+(?:[.,]\d+)?|null|undefined|NaN)\s*°/i
-    },
-    {
-      name: 'Taxa de câmbio',
-      pattern: /Taxa de câmbio[\s\S]*Compra/i
-    }
-  ];
-
-  for (const widget of widgets) {
-
-    const section = page.locator('div')
-      .filter({
-        hasText: new RegExp(`^\\s*${widget.name}`, 'i')
-      })
-      .filter({
-        hasText: widget.pattern
-      })
-      .last();
-
-    await expect.soft(
-      section,
-      `${widget.name}: Không hiển thị dữ liệu`
-    ).toBeVisible({ timeout: 10000 });
-
-    if (!(await section.isVisible())) {
-
-      console.error(
-        `FAIL - ${widget.name}: Không tìm thấy dữ liệu`
-      );
-
-      continue;
-    }
-
-    const data = await section.innerText();
-
-    console.log(`\n${widget.name}:`);
-    console.log(data);
-
-    // Kiểm tra dữ liệu không rỗng
-    expect.soft(
-      data.replace(widget.name, '').trim(),
-      `${widget.name}: Dữ liệu rỗng`
-    ).not.toBe('');
-
-    // Kiểm tra dữ liệu bất thường
-    expect.soft(
-      data,
-      `${widget.name}: Dữ liệu không hợp lệ`
-    ).not.toMatch(/\b(null|undefined|NaN)\b/i);
-
-    // -------------------------------------------------
-    // KIỂM TRA FUTEBOL
-    // -------------------------------------------------
-
-    if (widget.name === 'Futebol') {
-
-      expect.soft(
-        data,
-        'Futebol: Không có giờ thi đấu'
-      ).toMatch(/\d{1,2}:\d{2}/);
-
-      expect.soft(
-        data,
-        'Futebol: Không có ngày thi đấu'
-      ).toMatch(/\d{1,2}\/\d{1,2}/);
-
-      expect.soft(
-        data,
-        'Futebol: Không có thông tin đối đầu'
-      ).toMatch(/\bVS\b/i);
-
-      expect.soft(
-        data,
-        'Futebol: Không có tỷ số'
-      ).toMatch(/\d+\s*-\s*\d+/);
-
-    }
-
-    // -------------------------------------------------
-    // KIỂM TRA TEMPO
-    // -------------------------------------------------
-
-    if (widget.name === 'Tempo') {
-
-      expect.soft(
-        data,
-        'Tempo: Nhiệt độ không hợp lệ'
-      ).toMatch(/-?\d+(?:[.,]\d+)?\s*°/);
-
-    }
-
-    // -------------------------------------------------
-    // KIỂM TRA TỶ GIÁ
-    // -------------------------------------------------
-
-    if (widget.name === 'Taxa de câmbio') {
-
-      expect.soft(
-        data,
-        'Không có dữ liệu tỷ giá mua'
-      ).toMatch(/Compra\s+\d+(?:[.,]\d+)?/i);
-
-      expect.soft(
-        data,
-        'Không có dữ liệu tỷ giá bán'
-      ).toMatch(/Venda\s+\d+(?:[.,]\d+)?/i);
-
-      // Tách dữ liệu theo từng loại tiền tệ
-      const currencies = data
-        .replace('Taxa de câmbio', '')
-        .trim()
-        .split(/(?=\b[A-Z]{3}\b)/)
-        .map(item => item.trim())
-        .filter(Boolean);
-
-      console.log(
-        `Tổng số loại tiền tệ: ${currencies.length}`
-      );
-
-      for (const currency of currencies) {
-
-        const currencyName = currency
-          .match(/^[A-Z]{3}\b/)?.[0] ?? 'Không xác định';
-
-        expect.soft(
-          currency,
-          `${currencyName}: Tỷ giá mua không hợp lệ`
-        ).toMatch(/Compra\s+\d+(?:[.,]\d+)?/i);
-
-        expect.soft(
-          currency,
-          `${currencyName}: Tỷ giá bán không hợp lệ`
-        ).toMatch(/Venda\s+\d+(?:[.,]\d+)?/i);
-
-      }
-
-    }
-
-  }
-
-  console.log('\n===== TỔNG KẾT KIỂM TRA DỮ LIỆU =====');
-  console.log(`Tổng số bài viết: ${total}`);
-  console.log(`Tổng số lỗi: ${test.info().errors.length}`);
-
-});
-
-// =====================================================
-// TC05 - KIỂM TRA THỜI GIAN ĐĂNG BÀI OLHO CLINICO
-// =====================================================
-
-test('TC05 - Kiểm tra thời gian đăng bài Olho Clinico', async ({ page }) => {
-
-  const articles = page.locator(articleSelector);
-
-  await expect(
-    articles.first(),
-    'Không có bài viết để kiểm tra thời gian'
-  ).toBeVisible();
-
-  const total = await articles.count();
-
-  let oldArticles = 0;
-  let validArticles = 0;
-  let invalidDates = 0;
-
-  console.log('\n===== KIỂM TRA THỜI GIAN ĐĂNG BÀI =====');
-  console.log(`Nguồn tin: ${source}`);
-  console.log(`Tổng số bài viết: ${total}`);
-
-  for (let i = 0; i < total; i++) {
-
-    const data = await articles.nth(i).innerText();
-
-    const title = data
-      .split('\n')
-      .map(text => text.trim())
-      .find(text => text.length > 0) ?? '';
-
-    console.log(`\n========== BÀI VIẾT ${i + 1} ==========`);
-    console.log(`Tiêu đề: ${title}`);
-
-    // Lấy ngày giờ đăng bài
-    const dateMatch = data.match(
-      /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/
-    );
-
-    expect.soft(
-      dateMatch,
-      `${title}: Không tìm thấy thời gian đăng`
-    ).not.toBeNull();
-
-    if (!dateMatch) {
-
-      invalidDates++;
-
-      console.error(
-        'FAIL - Không tìm thấy thời gian đăng'
-      );
-
-      continue;
-    }
-
-    const [, day, month, year, hour, minute] = dateMatch;
-
-    // Thời gian theo múi giờ Mozambique UTC+2
-    const publishedDate = new Date(
-      `${year}-${month}-${day}T${hour}:${minute}:00+02:00`
-    );
-
-    const ageDays =
-      (Date.now() - publishedDate.getTime()) /
-      (1000 * 60 * 60 * 24);
-
-    console.log(`Ngày đăng: ${dateMatch[0]}`);
-
-    // Kiểm tra ngày giờ hợp lệ
-    const validDate =
-      Number.isFinite(ageDays) &&
-      ageDays >= 0;
-
-    expect.soft(
-      validDate,
-      `${title}: Thời gian đăng không hợp lệ`
-    ).toBeTruthy();
-
-    if (!validDate) {
-
-      invalidDates++;
-
-      console.error(
-        'FAIL - Thời gian đăng không hợp lệ'
-      );
-
-      continue;
-    }
-
-    console.log(`Đã đăng: ${ageDays.toFixed(2)} ngày`);
-
-    // Kiểm tra thời gian đăng không quá 7 ngày
-    expect.soft(
-      ageDays,
-      `${title}: Đã đăng ${ageDays.toFixed(2)} ngày`
-    ).toBeLessThanOrEqual(MAX_DAYS);
-
-    if (ageDays > MAX_DAYS) {
-
-      oldArticles++;
-
-      console.error(
-        `FAIL - Bài viết đã quá ${MAX_DAYS} ngày`
-      );
-
-    } else {
-
-      validArticles++;
-
-      console.log(
-        'PASS - Thời gian đăng hợp lệ'
-      );
-
-    }
-
-  }
-
-  console.log('\n===== TỔNG KẾT THỜI GIAN ĐĂNG BÀI =====');
-  console.log(`Tổng số bài viết: ${total}`);
-  console.log(`Bài viết trong hạn: ${validArticles}`);
-  console.log(`Bài viết quá ${MAX_DAYS} ngày: ${oldArticles}`);
-  console.log(`Bài viết lỗi thời gian: ${invalidDates}`);
-  console.log(`Tổng số lỗi: ${test.info().errors.length}`);
-
-});
-
-// =====================================================
-// TC06 - KIỂM TRA CHỨC NĂNG PHÂN TRANG OLHO CLINICO
-// =====================================================
-
-test('TC06 - Kiểm tra chức năng phân trang Olho Clinico', async ({ page }) => {
-
-  test.setTimeout(120000);
-
-  const articles = page.locator(articleSelector);
-
-  console.log('\n===== KIỂM TRA CHỨC NĂNG PHÂN TRANG =====');
-
-  // ===================================================
-  // 1. LƯU DỮ LIỆU TRANG ĐẦU TIÊN
-  // ===================================================
-
-  await expect(
-    articles.first(),
-    'Trang đầu tiên không có bài viết'
-  ).toBeVisible();
-
-  const firstPageData = await articles.allInnerTexts();
-
-  console.log(`URL trang đầu: ${page.url()}`);
-  console.log(`Số bài viết trang đầu: ${firstPageData.length}`);
-
-  // ===================================================
-  // 2. KIỂM TRA NÚT PRÓXIMO - TIẾP THEO
-  // ===================================================
-
+async function goToNextPage(
+  page: Page,
+  expectedPage: number
+) {
   const nextButton = page.getByRole('link', {
     name: 'Próximo',
     exact: true
@@ -475,27 +70,633 @@ test('TC06 - Kiểm tra chức năng phân trang Olho Clinico', async ({ page })
 
   await nextButton.click();
 
-  console.log('\nĐã nhấn nút Próximo');
+  await expect(page).toHaveURL(
+    new RegExp(`[?&]page-number=${expectedPage}(?:&|$)`)
+  );
 
-  // ===================================================
-  // 3. KIỂM TRA DỮ LIỆU SAU KHI CHUYỂN TRANG
-  // ===================================================
+  await expect(
+    page.locator(articleSelector).first(),
+    `Trang ${expectedPage}: Không có bài viết`
+  ).toBeVisible();
+
+  console.log(`\nĐã chuyển sang trang ${expectedPage}`);
+  console.log(`URL: ${page.url()}`);
+}
+
+// =====================================================
+// HÀM KIỂM TRA GIAO DIỆN
+// =====================================================
+
+async function checkInterface(
+  page: Page,
+  pageNumber: number
+) {
+  console.log(
+    `\n===== KIỂM TRA GIAO DIỆN TRANG ${pageNumber} =====`
+  );
+
+  for (const name of sections) {
+    await expect.soft(
+      page.getByText(name, { exact: true }).first(),
+      `Trang ${pageNumber}: Không hiển thị ${name}`
+    ).toBeVisible();
+  }
+
+  await expect.soft(
+    page.locator(articleSelector).first(),
+    `Trang ${pageNumber}: Không có danh sách bài viết`
+  ).toBeVisible();
+
+  await expect.soft(
+    page.getByRole('link', {
+      name: 'Próximo',
+      exact: true
+    }),
+    `Trang ${pageNumber}: Không hiển thị nút Próximo`
+  ).toBeVisible();
+
+  if (pageNumber > 1) {
+    await expect.soft(
+      page.getByRole('link', {
+        name: 'Anterior',
+        exact: true
+      }),
+      `Trang ${pageNumber}: Không hiển thị nút Anterior`
+    ).toBeVisible();
+  }
+}
+
+// =====================================================
+// HÀM KIỂM TRA DỮ LIỆU BÀI VIẾT
+// =====================================================
+
+async function checkArticles(
+  page: Page,
+  pageNumber: number
+) {
+  console.log(
+    `\n===== KIỂM TRA BÀI VIẾT TRANG ${pageNumber} =====`
+  );
+
+  const articles = page.locator(articleSelector);
 
   await expect(
     articles.first(),
-    'Trang tiếp theo không có bài viết'
+    `Trang ${pageNumber}: Không có bài viết`
   ).toBeVisible();
 
-  // Chờ dữ liệu trang tiếp theo thay đổi
+  const total = await articles.count();
+
+  console.log(`Nguồn tin: ${source}`);
+  console.log(`Tổng số bài viết: ${total}`);
+
+  expect.soft(
+    total,
+    `Trang ${pageNumber}: Danh sách bài viết rỗng`
+  ).toBeGreaterThan(0);
+
+  for (let i = 0; i < total; i++) {
+    const data = await articles.nth(i).innerText();
+
+    const lines = data
+      .split('\n')
+      .map(text => text.trim())
+      .filter(Boolean);
+
+    const title = lines[0] ?? '';
+
+    const label = `Trang ${pageNumber} - Bài viết ${i + 1}`;
+
+    console.log(`\n========== ${label} ==========`);
+    console.log(data);
+
+    // Kiểm tra dữ liệu không rỗng
+    expect.soft(
+      data.trim(),
+      `${label}: Dữ liệu rỗng`
+    ).not.toBe('');
+
+    // Kiểm tra tiêu đề
+    expect.soft(
+      title,
+      `${label}: Thiếu tiêu đề`
+    ).not.toBe('');
+
+    // Kiểm tra chuyên mục
+    const category = lines.find(
+      (line, index) =>
+        index > 0 &&
+        !line.includes(source) &&
+        !datePattern.test(line)
+    ) ?? '';
+
+    expect.soft(
+      category,
+      `${label}: Thiếu chuyên mục`
+    ).not.toBe('');
+
+    // Kiểm tra dữ liệu không hợp lệ
+    expect.soft(
+      data,
+      `${label}: Chứa dữ liệu không hợp lệ`
+    ).not.toMatch(invalidData);
+
+    // Kiểm tra đúng nguồn tin
+    expect.soft(
+      data,
+      `${label}: Sai nguồn tin`
+    ).toContain(source);
+
+    // Kiểm tra có ngày giờ đăng bài
+    expect.soft(
+      data,
+      `${label}: Thiếu ngày giờ đăng bài`
+    ).toMatch(datePattern);
+  }
+
+  return total;
+}
+
+// =====================================================
+// HÀM KIỂM TRA BÓNG ĐÁ, NHIỆT ĐỘ VÀ TỶ GIÁ
+// =====================================================
+
+async function checkWidgets(
+  page: Page,
+  pageNumber: number
+) {
+  console.log(
+    `\n===== KIỂM TRA TIỆN ÍCH TRANG ${pageNumber} =====`
+  );
+
+  const widgets = [
+    {
+      name: 'Futebol',
+      pattern: /Futebol\s+\d{1,2}:\d{2}\s+\d{1,2}\/\d{1,2}/i
+    },
+    {
+      name: 'Tempo',
+      pattern: /Tempo\s+(?:-?\d+(?:[.,]\d+)?|null|undefined|NaN)\s*°/i
+    },
+    {
+      name: 'Taxa de câmbio',
+      pattern: /Taxa de câmbio[\s\S]*Compra/i
+    }
+  ];
+
+  for (const widget of widgets) {
+    const label = `Trang ${pageNumber} - ${widget.name}`;
+
+    const section = page.locator('div')
+      .filter({
+        hasText: new RegExp(
+          `^\\s*${widget.name}`,
+          'i'
+        )
+      })
+      .filter({
+        hasText: widget.pattern
+      })
+      .last();
+
+    await expect.soft(
+      section,
+      `${label}: Không hiển thị dữ liệu`
+    ).toBeVisible({ timeout: 10000 });
+
+    if (!(await section.isVisible())) {
+      console.error(
+        `FAIL - ${label}: Không tìm thấy dữ liệu`
+      );
+      continue;
+    }
+
+    const data = await section.innerText();
+
+    console.log(`\n${label}:`);
+    console.log(data);
+
+    expect.soft(
+      data.replace(widget.name, '').trim(),
+      `${label}: Dữ liệu rỗng`
+    ).not.toBe('');
+
+    expect.soft(
+      data,
+      `${label}: Dữ liệu không hợp lệ`
+    ).not.toMatch(invalidData);
+
+    // -------------------------------------------------
+    // KIỂM TRA BÓNG ĐÁ
+    // -------------------------------------------------
+
+    if (widget.name === 'Futebol') {
+      expect.soft(
+        data,
+        `${label}: Thiếu giờ thi đấu`
+      ).toMatch(/\d{1,2}:\d{2}/);
+
+      expect.soft(
+        data,
+        `${label}: Thiếu ngày thi đấu`
+      ).toMatch(/\d{1,2}\/\d{1,2}/);
+
+      expect.soft(
+        data,
+        `${label}: Thiếu thông tin đối đầu`
+      ).toMatch(/\bVS\b/i);
+
+      expect.soft(
+        data,
+        `${label}: Thiếu tỷ số`
+      ).toMatch(/\d+\s*-\s*\d+/);
+    }
+
+    // -------------------------------------------------
+    // KIỂM TRA NHIỆT ĐỘ
+    // -------------------------------------------------
+
+    if (widget.name === 'Tempo') {
+      expect.soft(
+        data,
+        `${label}: Nhiệt độ không hợp lệ`
+      ).toMatch(/-?\d+(?:[.,]\d+)?\s*°/);
+    }
+
+    // -------------------------------------------------
+    // KIỂM TRA TỶ GIÁ
+    // -------------------------------------------------
+
+    if (widget.name === 'Taxa de câmbio') {
+      const currencies = data
+        .replace(widget.name, '')
+        .trim()
+        .split(/(?=\b[A-Z]{3}\b)/)
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      console.log(
+        `Tổng số loại tiền tệ: ${currencies.length}`
+      );
+
+      expect.soft(
+        currencies.length,
+        `${label}: Không có dữ liệu tiền tệ`
+      ).toBeGreaterThan(0);
+
+      for (const currency of currencies) {
+        const currencyName =
+          currency.match(/^[A-Z]{3}\b/)?.[0]
+          ?? 'Không xác định';
+
+        expect.soft(
+          currencyName,
+          `${label}: Mã tiền tệ không hợp lệ`
+        ).toMatch(/^[A-Z]{3}$/);
+
+        expect.soft(
+          currency,
+          `${label} - ${currencyName}: Thiếu tỷ giá mua`
+        ).toMatch(/Compra\s+\d+(?:[.,]\d+)?/i);
+
+        expect.soft(
+          currency,
+          `${label} - ${currencyName}: Thiếu tỷ giá bán`
+        ).toMatch(/Venda\s+\d+(?:[.,]\d+)?/i);
+      }
+    }
+  }
+}
+
+// =====================================================
+// TC03 - KIỂM TRA GIAO DIỆN OLHO CLINICO
+// =====================================================
+
+test('TC03 - Kiểm tra giao diện Olho Clinico', async ({ page }) => {
+
+  for (
+    let pageNumber = 1;
+    pageNumber <= MAX_PAGES;
+    pageNumber++
+  ) {
+    if (pageNumber > 1) {
+      await goToNextPage(page, pageNumber);
+    }
+
+    await checkInterface(page, pageNumber);
+  }
+
+  console.log('\n===== TỔNG KẾT GIAO DIỆN =====');
+  console.log(`Nguồn tin: ${source}`);
+  console.log(`Số trang đã kiểm tra: ${MAX_PAGES}`);
+  console.log(`Tổng số lỗi: ${test.info().errors.length}`);
+});
+
+// =====================================================
+// TC04 - KIỂM TRA DỮ LIỆU OLHO CLINICO
+// =====================================================
+
+test('TC04 - Kiểm tra dữ liệu Olho Clinico', async ({ page }) => {
+
+  let totalArticles = 0;
+
+  for (
+    let pageNumber = 1;
+    pageNumber <= MAX_PAGES;
+    pageNumber++
+  ) {
+    if (pageNumber > 1) {
+      await goToNextPage(page, pageNumber);
+    }
+
+    totalArticles += await checkArticles(
+      page,
+      pageNumber
+    );
+
+    await checkWidgets(page, pageNumber);
+  }
+
+  console.log('\n===== TỔNG KẾT DỮ LIỆU =====');
+  console.log(`Nguồn tin: ${source}`);
+  console.log(`Số trang đã kiểm tra: ${MAX_PAGES}`);
+  console.log(`Tổng số bài viết: ${totalArticles}`);
+  console.log(`Tổng số lỗi: ${test.info().errors.length}`);
+});
+
+// =====================================================
+// TC05 - KIỂM TRA THỜI GIAN ĐĂNG BÀI OLHO CLINICO
+// =====================================================
+
+test('TC05 - Kiểm tra thời gian đăng bài Olho Clinico', async ({ page }) => {
+
+  let totalArticles = 0;
+  let validArticles = 0;
+  let oldArticles = 0;
+  let invalidDates = 0;
+
+  const currentTime = Date.now();
+
+  for (
+    let pageNumber = 1;
+    pageNumber <= MAX_PAGES;
+    pageNumber++
+  ) {
+    if (pageNumber > 1) {
+      await goToNextPage(page, pageNumber);
+    }
+
+    console.log(
+      `\n===== KIỂM TRA THỜI GIAN ĐĂNG BÀI TRANG ${pageNumber} =====`
+    );
+
+    const articles = page.locator(articleSelector);
+
+    await expect(
+      articles.first(),
+      `Trang ${pageNumber}: Không có bài viết`
+    ).toBeVisible();
+
+    const total = await articles.count();
+
+    totalArticles += total;
+
+    let pageValid = 0;
+    let pageOld = 0;
+    let pageInvalid = 0;
+
+    console.log(`Nguồn tin: ${source}`);
+    console.log(`Trang: ${pageNumber}`);
+    console.log(`Tổng số bài viết: ${total}`);
+
+    for (let i = 0; i < total; i++) {
+      const data = await articles.nth(i).innerText();
+
+      const title = data
+        .split('\n')
+        .map(text => text.trim())
+        .find(Boolean) ?? '';
+
+      const label =
+        `Trang ${pageNumber} - Bài viết ${i + 1}`;
+
+      console.log(`\n========== ${label} ==========`);
+      console.log(`Tiêu đề: ${title}`);
+
+      // Lấy thời gian đăng bài
+      const dateMatch = data.match(datePattern);
+
+      expect.soft(
+        dateMatch,
+        `${label}: ${title} - Thiếu thời gian đăng`
+      ).not.toBeNull();
+
+      if (!dateMatch) {
+        invalidDates++;
+        pageInvalid++;
+
+        console.error(
+          'FAIL - Thiếu thời gian đăng'
+        );
+
+        continue;
+      }
+
+      const [
+        ,
+        day,
+        month,
+        year,
+        hour,
+        minute
+      ] = dateMatch;
+
+      // Kiểm tra ngày tháng có tồn tại hay không
+      const calendarDate = new Date(
+        Date.UTC(
+          Number(year),
+          Number(month) - 1,
+          Number(day),
+          Number(hour),
+          Number(minute)
+        )
+      );
+
+      const validCalendar =
+        calendarDate.getUTCFullYear() === Number(year) &&
+        calendarDate.getUTCMonth() + 1 === Number(month) &&
+        calendarDate.getUTCDate() === Number(day) &&
+        calendarDate.getUTCHours() === Number(hour) &&
+        calendarDate.getUTCMinutes() === Number(minute);
+
+      // Sử dụng múi giờ Mozambique UTC+2
+      const publishedDate = new Date(
+        `${year}-${month}-${day}T${hour}:${minute}:00+02:00`
+      );
+
+      // Tính số ngày kể từ thời điểm đăng bài
+      const ageDays =
+        (currentTime - publishedDate.getTime()) /
+        (1000 * 60 * 60 * 24);
+
+      console.log(`Ngày đăng: ${dateMatch[0]}`);
+
+      const validDate =
+        validCalendar &&
+        Number.isFinite(ageDays) &&
+        ageDays >= 0;
+
+      expect.soft(
+        validDate,
+        `${label}: ${title} - Thời gian không hợp lệ`
+      ).toBeTruthy();
+
+      if (!validDate) {
+        invalidDates++;
+        pageInvalid++;
+
+        console.error(
+          'FAIL - Ngày giờ không hợp lệ'
+        );
+
+        continue;
+      }
+
+      console.log(
+        `Đã đăng: ${ageDays.toFixed(2)} ngày`
+      );
+
+      // Kiểm tra bài viết không được quá 7 ngày
+      expect.soft(
+        ageDays,
+        `${label}: ${title} - Đã đăng ${ageDays.toFixed(2)} ngày`
+      ).toBeLessThanOrEqual(MAX_DAYS);
+
+      if (ageDays > MAX_DAYS) {
+        oldArticles++;
+        pageOld++;
+
+        console.error(
+          `FAIL - Bài viết đã quá ${MAX_DAYS} ngày`
+        );
+      } else {
+        validArticles++;
+        pageValid++;
+
+        console.log(
+          'PASS - Thời gian đăng hợp lệ'
+        );
+      }
+    }
+
+    // Tổng kết riêng từng trang
+    console.log(
+      `\n===== TỔNG KẾT TRANG ${pageNumber} =====`
+    );
+
+    console.log(`Tổng số bài viết: ${total}`);
+    console.log(`Bài viết trong hạn: ${pageValid}`);
+
+    console.log(
+      `Bài viết quá ${MAX_DAYS} ngày: ${pageOld}`
+    );
+
+    console.log(
+      `Bài viết lỗi thời gian: ${pageInvalid}`
+    );
+  }
+
+  // Tổng kết cả hai trang
+  console.log(
+    '\n===== TỔNG KẾT THỜI GIAN ĐĂNG BÀI ====='
+  );
+
+  console.log(`Nguồn tin: ${source}`);
+  console.log(`Số trang đã kiểm tra: ${MAX_PAGES}`);
+  console.log(`Tổng số bài viết: ${totalArticles}`);
+  console.log(`Bài viết trong hạn: ${validArticles}`);
+
+  console.log(
+    `Bài viết quá ${MAX_DAYS} ngày: ${oldArticles}`
+  );
+
+  console.log(
+    `Bài viết lỗi thời gian: ${invalidDates}`
+  );
+
+  console.log(
+    `Tổng số lỗi: ${test.info().errors.length}`
+  );
+});
+
+// =====================================================
+// TC06 - KIỂM TRA CHỨC NĂNG PHÂN TRANG OLHO CLINICO
+// =====================================================
+
+test('TC06 - Kiểm tra chức năng phân trang Olho Clinico', async ({ page }) => {
+
+  const articles = page.locator(articleSelector);
+
+  const nextButton = page.getByRole('link', {
+    name: 'Próximo',
+    exact: true
+  });
+
+  const previousButton = page.getByRole('link', {
+    name: 'Anterior',
+    exact: true
+  });
+
+  console.log(
+    '\n===== KIỂM TRA CHỨC NĂNG PHÂN TRANG ====='
+  );
+
+  // -------------------------------------------------
+  // 1. KIỂM TRA TRANG 1
+  // -------------------------------------------------
+
+  await expect(
+    articles.first(),
+    'Trang 1 không có bài viết'
+  ).toBeVisible();
+
+  const firstPageData =
+    await articles.allInnerTexts();
+
+  console.log('\n===== TRANG 1 =====');
+  console.log(`URL trang 1: ${page.url()}`);
+
+  console.log(
+    `Số bài viết trang 1: ${firstPageData.length}`
+  );
+
+  // Trang 1 không được quay lại trang trước
+  const previousAvailable =
+    await previousButton.isVisible() &&
+    await previousButton.isEnabled();
+
+  expect.soft(
+    previousAvailable,
+    'Trang 1 không được phép quay lại trang trước'
+  ).toBe(false);
+
+  // -------------------------------------------------
+  // 2. NHẤN NÚT PRÓXIMO
+  // -------------------------------------------------
+
+  await goToNextPage(page, 2);
+
+  // Kiểm tra dữ liệu trang 2 khác trang 1
   await expect.poll(
     async () => {
+      const currentData =
+        await articles.allInnerTexts();
 
-      const currentData = await articles.allInnerTexts();
-
-      return currentData.length > 0 &&
+      return (
+        currentData.length > 0 &&
         JSON.stringify(currentData) !==
-        JSON.stringify(firstPageData);
-
+        JSON.stringify(firstPageData)
+      );
     },
     {
       message: 'Danh sách bài viết không thay đổi',
@@ -503,86 +704,148 @@ test('TC06 - Kiểm tra chức năng phân trang Olho Clinico', async ({ page })
     }
   ).toBe(true);
 
-  const nextPageData = await articles.allInnerTexts();
+  const secondPageData =
+    await articles.allInnerTexts();
 
-  console.log(`URL trang tiếp theo: ${page.url()}`);
-  console.log(`Số bài viết trang tiếp theo: ${nextPageData.length}`);
+  console.log('\n===== TRANG 2 =====');
+  console.log(`URL trang 2: ${page.url()}`);
 
-  // Kiểm tra từng bài viết ở trang tiếp theo
-  for (let i = 0; i < nextPageData.length; i++) {
+  console.log(
+    `Số bài viết trang 2: ${secondPageData.length}`
+  );
 
-    const data = nextPageData[i];
+  // -------------------------------------------------
+  // 3. KIỂM TRA BÀI VIẾT TRÙNG LẶP
+  // -------------------------------------------------
 
-    console.log(`\nBài viết ${i + 1}:`);
-    console.log(data);
+  const normalize = (text: string) =>
+    text.replace(/\s+/g, ' ').trim();
 
-    expect.soft(
-      data.trim(),
-      `Bài viết ${i + 1}: Dữ liệu rỗng`
-    ).not.toBe('');
+  const firstPageNormalized =
+    firstPageData.map(normalize);
 
-    expect.soft(
-      data,
-      `Bài viết ${i + 1}: Dữ liệu không hợp lệ`
-    ).not.toMatch(/\b(null|undefined|NaN)\b/i);
+  const duplicates = secondPageData.filter(
+    article =>
+      firstPageNormalized.includes(
+        normalize(article)
+      )
+  );
 
-    expect.soft(
-      data,
-      `Bài viết ${i + 1}: Sai nguồn tin`
-    ).toContain(source);
+  console.log(
+    `Số bài viết trùng lặp: ${duplicates.length}`
+  );
 
-    expect.soft(
-      data,
-      `Bài viết ${i + 1}: Thiếu ngày giờ đăng`
-    ).toMatch(
-      /\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}/
+  if (duplicates.length > 0) {
+    console.error(
+      'Danh sách bài viết trùng lặp:'
     );
 
+    console.error(duplicates);
   }
 
-  console.log('\nĐã chuyển sang danh sách bài viết mới');
+  expect.soft(
+    duplicates,
+    'Phát hiện bài viết trùng giữa trang 1 và trang 2'
+  ).toHaveLength(0);
 
-  // ===================================================
-  // 4. KIỂM TRA NÚT ANTERIOR - QUAY LẠI
-  // ===================================================
+  // -------------------------------------------------
+  // 4. KIỂM TRA HAI NÚT TẠI TRANG 2
+  // -------------------------------------------------
 
-  const previousButton = page.getByRole('link', {
-    name: 'Anterior',
-    exact: true
-  });
+  await expect.soft(
+    nextButton,
+    'Trang 2: Không hiển thị nút Próximo'
+  ).toBeVisible();
+
+  await expect.soft(
+    nextButton,
+    'Trang 2: Không thể thao tác nút Próximo'
+  ).toBeEnabled();
 
   await expect(
     previousButton,
-    'Không hiển thị nút Anterior'
+    'Trang 2: Không hiển thị nút Anterior'
   ).toBeVisible();
 
   await expect(
     previousButton,
-    'Không thể thao tác nút Anterior'
+    'Trang 2: Không thể thao tác nút Anterior'
   ).toBeEnabled();
+
+  // -------------------------------------------------
+  // 5. NHẤN ANTERIOR QUAY LẠI TRANG 1
+  // -------------------------------------------------
 
   await previousButton.click();
 
+  await expect(page).toHaveURL(
+    /[?&]page-number=1(?:&|$)/
+  );
+
   console.log('\nĐã nhấn nút Anterior');
 
-  // ===================================================
-  // 5. KIỂM TRA DỮ LIỆU KHI QUAY LẠI
-  // ===================================================
+  console.log(
+    `URL sau khi quay lại: ${page.url()}`
+  );
 
+  // Kiểm tra dữ liệu khớp với trang ban đầu
   await expect.poll(
-    async () => await articles.allInnerTexts(),
+    async () => {
+      const currentData =
+        await articles.allInnerTexts();
+
+      return currentData.map(normalize);
+    },
     {
-      message: 'Dữ liệu không trở về trang ban đầu',
+      message: 'Dữ liệu không khớp với trang ban đầu',
       timeout: 15000
     }
-  ).toEqual(firstPageData);
+  ).toEqual(firstPageNormalized);
 
-  console.log(`URL sau khi quay lại: ${page.url()}`);
-  console.log('Đã quay lại đúng danh sách bài viết ban đầu');
+  console.log(
+    'Đã quay lại đúng danh sách bài viết ban đầu'
+  );
+
+  // Kiểm tra trạng thái nút sau khi quay lại
+  await expect.soft(
+    nextButton,
+    'Không hiển thị nút Próximo sau khi quay lại'
+  ).toBeVisible();
+
+  await expect.soft(
+    nextButton,
+    'Không thể thao tác nút Próximo sau khi quay lại'
+  ).toBeEnabled();
+
+  const previousAvailableAfterReturn =
+    await previousButton.isVisible() &&
+    await previousButton.isEnabled();
+
+  expect.soft(
+    previousAvailableAfterReturn,
+    'Trang 1 vẫn cho phép quay lại trang trước'
+  ).toBe(false);
+
+  // -------------------------------------------------
+  // 6. TỔNG KẾT PHÂN TRANG
+  // -------------------------------------------------
 
   console.log('\n===== TỔNG KẾT PHÂN TRANG =====');
-  console.log(`Số bài viết trang đầu: ${firstPageData.length}`);
-  console.log(`Số bài viết trang tiếp theo: ${nextPageData.length}`);
-  console.log(`Tổng số lỗi: ${test.info().errors.length}`);
+  console.log(`Nguồn tin: ${source}`);
 
+  console.log(
+    `Số bài viết trang 1: ${firstPageData.length}`
+  );
+
+  console.log(
+    `Số bài viết trang 2: ${secondPageData.length}`
+  );
+
+  console.log(
+    `Số bài viết trùng lặp: ${duplicates.length}`
+  );
+
+  console.log(
+    `Tổng số lỗi: ${test.info().errors.length}`
+  );
 });
