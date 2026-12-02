@@ -1,5 +1,4 @@
 
-
 name: Playwright Tests
 
 on:
@@ -51,14 +50,79 @@ jobs:
           python3 - <<'PY'
           import os
           import json
+          import time
           import urllib.request
+          import urllib.error
           from datetime import datetime, timezone, timedelta
+
+          # ==========================================
+          # 1. CẤU HÌNH
+          # ==========================================
+
+          webhook_url = os.environ["DISCORD_WEBHOOK_URL"]
+          report_url = os.environ["REPORT_URL"]
+          test_status = os.environ["TEST_STATUS"].upper()
+
+          MAX_LENGTH = 1800
 
           date = datetime.now(
               timezone(timedelta(hours=7))
           ).strftime("%d/%m/%Y %H:%M")
 
-          message = [
+          # ==========================================
+          # 2. HÀM GỬI TIN NHẮN DISCORD
+          # ==========================================
+
+          def send_discord(content):
+
+              payload = {
+                  "content": content,
+                  "allowed_mentions": {"parse": []}
+              }
+
+              for attempt in range(3):
+
+                  request = urllib.request.Request(
+                      webhook_url,
+                      data=json.dumps(payload).encode("utf-8"),
+                      headers={
+                          "Content-Type": "application/json",
+                          "User-Agent": "Olamoz-Test-Bot/1.0"
+                      }
+                  )
+
+                  try:
+                      with urllib.request.urlopen(
+                          request,
+                          timeout=30
+                      ) as response:
+
+                          print(
+                              "Đã gửi thông báo Discord:",
+                              response.status
+                          )
+
+                      time.sleep(1)
+                      return
+
+                  except urllib.error.HTTPError as error:
+
+                      if error.code == 429 and attempt < 2:
+
+                          retry_after = float(
+                              error.headers.get("Retry-After", "2")
+                          )
+
+                          time.sleep(retry_after + 1)
+
+                      else:
+                          raise
+
+          # ==========================================
+          # 3. TẠO BÁO CÁO TỔNG HỢP
+          # ==========================================
+
+          summary = [
               "**OLAMOZ - BÁO CÁO KIỂM THỬ**",
               f"Thời gian: {date}",
               "Website: olamoz.co.mz",
@@ -66,19 +130,31 @@ jobs:
               ""
           ]
 
+          details = []
+
+          # ==========================================
+          # 4. ĐỌC KẾT QUẢ PLAYWRIGHT
+          # ==========================================
+
           if os.path.exists("results.json"):
-              with open("results.json", encoding="utf-8") as f:
+
+              with open(
+                  "results.json",
+                  encoding="utf-8"
+              ) as f:
+
                   report = json.load(f)
 
-              stats = report["stats"]
+              stats = report.get("stats", {})
 
               passed = stats.get("expected", 0)
               failed = stats.get("unexpected", 0)
               skipped = stats.get("skipped", 0)
               flaky = stats.get("flaky", 0)
+
               total = passed + failed + skipped + flaky
 
-              message.extend([
+              summary.extend([
                   f"Tổng số test: {total}",
                   f"🟢 PASS: {passed}",
                   f"🔴 FAIL: {failed}",
@@ -87,9 +163,16 @@ jobs:
                   ""
               ])
 
+              # ======================================
+              # 5. LẤY CHI TIẾT TẤT CẢ TEST CASE
+              # ======================================
+
               def check_suite(suite):
+
                   for spec in suite.get("specs", []):
+
                       for test in spec.get("tests", []):
+
                           status = test.get("status")
 
                           icon = {
@@ -99,7 +182,7 @@ jobs:
                               "flaky": "🟡 FLAKY"
                           }.get(status, "❔ UNKNOWN")
 
-                          message.append(
+                          details.append(
                               f"{icon} - {spec['title']}"
                           )
 
@@ -109,34 +192,97 @@ jobs:
               for suite in report.get("suites", []):
                   check_suite(suite)
 
+              print("Tổng số test:", total)
+              print("Số test lấy được:", len(details))
+
+              if len(details) != total:
+                  summary.append(
+                      f"⚠️ Số test chi tiết: {len(details)}/{total}"
+                  )
+
           else:
-              message.append(
+
+              summary.append(
                   "Không có báo cáo JSON. Kiểm tra lỗi workflow."
               )
 
-          message.append("")
-          message.append(
-              "Kết quả workflow: " +
-              os.environ["TEST_STATUS"].upper()
-          )
+          summary.extend([
+              "",
+              f"Kết quả workflow: {test_status}",
+              "",
+              f"Chi tiết: {report_url}"
+          ])
 
-          content = "\n".join(message)[:1700]
-          content += "\n\nChi tiết: " + os.environ["REPORT_URL"]
+          # ==========================================
+          # 6. GỬI BÁO CÁO TỔNG HỢP
+          # ==========================================
 
-          payload = {
-              "content": content,
-              "allowed_mentions": {"parse": []}
-          }
+          send_discord("\n".join(summary))
 
-          request = urllib.request.Request(
-              os.environ["DISCORD_WEBHOOK_URL"],
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "User-Agent": "Olamoz-Test-Bot/1.0"
-              }
-          )
+          # ==========================================
+          # 7. CHIA CHI TIẾT THÀNH NHIỀU TIN NHẮN
+          # ==========================================
 
-          with urllib.request.urlopen(request, timeout=30) as response:
-              print("Đã gửi thông báo Discord:", response.status)
+          chunks = []
+          current_chunk = ""
+
+          for detail in details:
+
+              # Tính độ dài theo UTF-16 để tính cả emoji
+              detail_length = len(
+                  detail.encode("utf-16-le")
+              ) // 2
+
+              if detail_length > MAX_LENGTH:
+                  raise ValueError(
+                      "Tên test quá dài để gửi Discord"
+                  )
+
+              new_chunk = (
+                  current_chunk + "\n" + detail
+                  if current_chunk
+                  else detail
+              )
+
+              new_length = len(
+                  new_chunk.encode("utf-16-le")
+              ) // 2
+
+              if new_length > MAX_LENGTH:
+
+                  chunks.append(current_chunk)
+                  current_chunk = detail
+
+              else:
+
+                  current_chunk = new_chunk
+
+          if current_chunk:
+              chunks.append(current_chunk)
+
+          # ==========================================
+          # 8. GỬI TOÀN BỘ CHI TIẾT TEST CASE
+          # ==========================================
+
+          total_parts = len(chunks)
+
+          for index, chunk in enumerate(chunks, start=1):
+
+              content = (
+                  f"**OLAMOZ - CHI TIẾT KIỂM THỬ "
+                  f"({index}/{total_parts})**\n\n"
+                  + chunk
+              )
+
+              send_discord(content)
+
+              print(
+                  f"Đã gửi phần {index}/{total_parts}"
+              )
+
+          print("================================")
+          print("HOÀN TẤT GỬI BÁO CÁO DISCORD")
+          print("Tổng số test chi tiết:", len(details))
+          print("Số tin nhắn chi tiết:", total_parts)
+          print("================================")
           PY
