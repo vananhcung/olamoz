@@ -12,23 +12,48 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # ==========================================
+      # 1. LẤY CODE TỪ GITHUB
+      # ==========================================
+
       - uses: actions/checkout@v4
+
+      # ==========================================
+      # 2. CÀI NODE.JS VÀ CACHE NPM
+      # ==========================================
 
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+          cache: 'npm'
+
+      # ==========================================
+      # 3. CÀI ĐẶT THƯ VIỆN
+      # ==========================================
 
       - name: Install dependencies
         run: npm ci
 
+      # ==========================================
+      # 4. CÀI GOOGLE CHROME
+      # ==========================================
+
       - name: Install Google Chrome
         run: npx playwright install --with-deps chrome
 
+      # ==========================================
+      # 5. CHẠY KIỂM THỬ SONG SONG
+      # ==========================================
+
       - name: Run Playwright tests
-        run: xvfb-run -a npx playwright test --workers=1 --reporter=line,json,html
+        run: xvfb-run -a npx playwright test --workers=2 --reporter=line,json,html
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
           PLAYWRIGHT_HTML_OPEN: never
+
+      # ==========================================
+      # 6. LƯU BÁO CÁO KIỂM THỬ
+      # ==========================================
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -38,6 +63,10 @@ jobs:
             playwright-report/
             results.json
           retention-days: 30
+
+      # ==========================================
+      # 7. GỬI BÁO CÁO DISCORD
+      # ==========================================
 
       - name: Send Discord notification
         if: always()
@@ -228,7 +257,6 @@ jobs:
 
           for detail in details:
 
-              # Tính độ dài theo UTF-16 để tính cả emoji
               detail_length = len(
                   detail.encode("utf-16-le")
               ) // 2
