@@ -78,6 +78,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
+          import re
           import json
           import time
           import urllib.request
@@ -121,6 +122,7 @@ jobs:
                   )
 
                   try:
+
                       with urllib.request.urlopen(
                           request,
                           timeout=30
@@ -148,7 +150,330 @@ jobs:
                           raise
 
           # ==========================================
-          # 3. TẠO BÁO CÁO TỔNG HỢP
+          # 3. LÀM SẠCH NỘI DUNG LỖI
+          # ==========================================
+
+          def clean_error(message):
+
+              message = str(message or "")
+
+              # Xóa mã màu trong log Playwright
+              message = re.sub(
+                  r"\x1b\[[0-?]*[ -/]*[@-~]",
+                  "",
+                  message
+              )
+
+              # Che session ID
+              message = re.sub(
+                  r"(?i);jsessionid=[^/?#\s]+",
+                  ";jsessionid=[HIDDEN]",
+                  message
+              )
+
+              # Không hiển thị tham số URL
+              message = re.sub(
+                  r"(https?://[^\s?]+)\?[^\s]*",
+                  r"\1?[HIDDEN]",
+                  message
+              )
+
+              return message.strip()
+
+          # ==========================================
+          # 4. LẤY NỘI DUNG LỖI TỪ RESULTS.JSON
+          # ==========================================
+
+          def get_error_messages(test):
+
+              results = test.get("results", [])
+
+              if not results:
+                  return []
+
+              # Lấy kết quả lần chạy cuối cùng
+              result = results[-1]
+
+              messages = []
+
+              for error in result.get("errors", []):
+
+                  if isinstance(error, dict):
+
+                      message = (
+                          error.get("message")
+                          or error.get("value")
+                          or ""
+                      )
+
+                  else:
+                      message = str(error)
+
+                  message = clean_error(message)
+
+                  if message and message not in messages:
+                      messages.append(message)
+
+              # Dự phòng khi lỗi nằm trong trường error
+              if not messages:
+
+                  error = result.get("error") or {}
+
+                  if isinstance(error, dict):
+
+                      message = clean_error(
+                          error.get("message")
+                          or error.get("value")
+                          or ""
+                      )
+
+                  else:
+                      message = clean_error(error)
+
+                  if message:
+                      messages.append(message)
+
+              return messages
+
+          # ==========================================
+          # 5. PHÂN LOẠI NGUYÊN NHÂN LỖI NGUỒN TIN
+          # ==========================================
+
+          def get_failure_reasons(test):
+
+              messages = get_error_messages(test)
+
+              reasons = []
+
+              def add_reason(reason):
+
+                  if reason not in reasons:
+                      reasons.append(reason)
+
+              for message in messages:
+
+                  for line in message.splitlines():
+
+                      line = line.strip()
+                      lower = line.lower()
+
+                      if not line:
+                          continue
+
+                      # Bỏ stack trace và thông tin kỹ thuật dư thừa
+                      if lower.startswith((
+                          "at ",
+                          "call log:",
+                          "expected:",
+                          "received:",
+                          "locator:",
+                          "attachment",
+                          "error context:"
+                      )):
+                          continue
+
+                      # ----------------------------------
+                      # LỖI BÀI VIẾT QUÁ 7 NGÀY
+                      # ----------------------------------
+
+                      if re.search(
+                          r"(quá|vượt|lớn hơn|cũ hơn|trên)\s*7\s*ngày"
+                          r"|>\s*7\s*ngày"
+                          r"|older than\s*7\s*days"
+                          r"|more than\s*7\s*days"
+                          r"|exceeds?\s*7\s*days",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Thời gian đăng bài quá 7 ngày"
+                          )
+
+                      # ----------------------------------
+                      # LỖI HTTP
+                      # ----------------------------------
+
+                      http_codes = re.findall(
+                          r"\b(?:http(?:\s+status)?|status(?:\s+code)?)"
+                          r"\s*[:=]?\s*([45]\d{2})\b",
+                          lower
+                      )
+
+                      for code in http_codes:
+
+                          add_reason(
+                              f"Website trả về HTTP {code}"
+                          )
+
+                      # ----------------------------------
+                      # LỖI DANH SÁCH BÀI VIẾT
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không (?:có|tìm thấy|hiển thị)"
+                          r".{0,40}(?:danh sách bài viết|bài viết)"
+                          r"|danh sách bài viết.{0,30}(?:rỗng|trống)"
+                          r"|no articles found",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không có hoặc không tìm thấy bài viết"
+                          )
+
+                      # ----------------------------------
+                      # LỖI HÌNH ẢNH
+                      # ----------------------------------
+
+                      if re.search(
+                          r"hình ảnh|ảnh bài viết|image",
+                          lower
+                      ) and re.search(
+                          r"lỗi|không|thiếu|failed|broken|missing",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Hình ảnh bài viết bị thiếu hoặc không tải được"
+                          )
+
+                      # ----------------------------------
+                      # LỖI TIÊU ĐỀ
+                      # ----------------------------------
+
+                      if re.search(
+                          r"tiêu đề|title",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|rỗng|trống|missing|empty",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Tiêu đề bài viết bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI DANH MỤC
+                      # ----------------------------------
+
+                      if re.search(
+                          r"danh mục|chuyên mục|category",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|rỗng|sai|missing|empty",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Danh mục bài viết bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI NGUỒN TIN
+                      # ----------------------------------
+
+                      if re.search(
+                          r"tên nguồn|nguồn bài viết|source name",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|sai|rỗng|missing|empty",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Tên nguồn bài viết bị thiếu hoặc không chính xác"
+                          )
+
+                      # ----------------------------------
+                      # LỖI NGÀY GIỜ ĐĂNG BÀI
+                      # ----------------------------------
+
+                      if re.search(
+                          r"ngày đăng|giờ đăng|thời gian đăng"
+                          r"|ngày giờ|định dạng ngày|publish date",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|rỗng|sai|invalid|missing",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Thời gian đăng bài bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI ĐƯỜNG DẪN
+                      # ----------------------------------
+
+                      if re.search(
+                          r"đường dẫn bài viết|link bài viết|article link",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|sai|rỗng|invalid|missing",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Đường dẫn bài viết không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI WIDGET
+                      # ----------------------------------
+
+                      if "widget" in lower and re.search(
+                          r"không|thiếu|lỗi|missing|failed",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không hiển thị đầy đủ widget"
+                          )
+
+                      # ----------------------------------
+                      # LỖI PHÂN TRANG
+                      # ----------------------------------
+
+                      if re.search(
+                          r"phân trang|chuyển trang|trang 2"
+                          r"|pagination|next page",
+                          lower
+                      ) and re.search(
+                          r"không|thiếu|lỗi|sai|failed|missing",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Phân trang hoặc dữ liệu trang tiếp theo có lỗi"
+                          )
+
+                      # ----------------------------------
+                      # LỖI TIMEOUT
+                      # ----------------------------------
+
+                      if re.search(
+                          r"timed out|timeout.{0,20}exceeded"
+                          r"|quá thời gian chờ",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Quá thời gian chờ phản hồi hoặc hiển thị dữ liệu"
+                          )
+
+              # Không tự suy đoán khi chưa nhận diện được lỗi
+              if not reasons:
+
+                  add_reason(
+                      "Có điều kiện kiểm tra không đạt. "
+                      "Xem chi tiết lỗi trong Playwright Report."
+                  )
+
+              return reasons
+
+          # ==========================================
+          # 6. TẠO BÁO CÁO TỔNG HỢP
           # ==========================================
 
           summary = [
@@ -160,9 +485,10 @@ jobs:
           ]
 
           details = []
+          test_count = 0
 
           # ==========================================
-          # 4. ĐỌC KẾT QUẢ PLAYWRIGHT
+          # 7. ĐỌC KẾT QUẢ PLAYWRIGHT
           # ==========================================
 
           if os.path.exists("results.json"):
@@ -193,16 +519,21 @@ jobs:
               ])
 
               # ======================================
-              # 5. LẤY CHI TIẾT TẤT CẢ TEST CASE
+              # 8. LẤY CHI TIẾT TỪNG TEST CASE
               # ======================================
 
               def check_suite(suite):
+
+                  global test_count
 
                   for spec in suite.get("specs", []):
 
                       for test in spec.get("tests", []):
 
+                          test_count += 1
+
                           status = test.get("status")
+                          title = spec.get("title", "Không có tên")
 
                           icon = {
                               "expected": "🟢 PASS",
@@ -211,9 +542,30 @@ jobs:
                               "flaky": "🟡 FLAKY"
                           }.get(status, "❔ UNKNOWN")
 
-                          details.append(
-                              f"{icon} - {spec['title']}"
-                          )
+                          detail = f"{icon} - {title}"
+
+                          # Chỉ bổ sung nguyên nhân khi FAIL
+                          if status == "unexpected":
+
+                              # Chi tiết lỗi của các nguồn tin
+                              if "kiểm tra nguồn tin" in title.lower():
+
+                                  reasons = get_failure_reasons(test)
+
+                                  detail += "\n  Nguyên nhân:"
+
+                                  for reason in reasons:
+                                      detail += f"\n  • {reason}"
+
+                              else:
+
+                                  # Các testcase khác vẫn giữ thông báo ngắn
+                                  detail += (
+                                      "\n  • Xem nguyên nhân trong "
+                                      "Playwright Report."
+                                  )
+
+                          details.append(detail)
 
                   for child in suite.get("suites", []):
                       check_suite(child)
@@ -222,11 +574,12 @@ jobs:
                   check_suite(suite)
 
               print("Tổng số test:", total)
-              print("Số test lấy được:", len(details))
+              print("Số test lấy được:", test_count)
 
-              if len(details) != total:
+              if test_count != total:
+
                   summary.append(
-                      f"⚠️ Số test chi tiết: {len(details)}/{total}"
+                      f"⚠️ Số test chi tiết: {test_count}/{total}"
                   )
 
           else:
@@ -243,13 +596,48 @@ jobs:
           ])
 
           # ==========================================
-          # 6. GỬI BÁO CÁO TỔNG HỢP
+          # 9. GỬI BÁO CÁO TỔNG HỢP
           # ==========================================
 
           send_discord("\n".join(summary))
 
           # ==========================================
-          # 7. CHIA CHI TIẾT THÀNH NHIỀU TIN NHẮN
+          # 10. TÍNH ĐỘ DÀI TIN NHẮN
+          # ==========================================
+
+          def message_length(content):
+
+              return len(
+                  content.encode("utf-16-le")
+              ) // 2
+
+          # ==========================================
+          # 11. CHIA NỘI DUNG QUÁ DÀI
+          # ==========================================
+
+          def split_long_detail(detail):
+
+              parts = []
+              current = ""
+
+              for char in detail:
+
+                  if message_length(current + char) > MAX_LENGTH:
+
+                      parts.append(current)
+                      current = char
+
+                  else:
+
+                      current += char
+
+              if current:
+                  parts.append(current)
+
+              return parts
+
+          # ==========================================
+          # 12. CHIA CHI TIẾT THÀNH NHIỀU TIN NHẮN
           # ==========================================
 
           chunks = []
@@ -257,26 +645,27 @@ jobs:
 
           for detail in details:
 
-              detail_length = len(
-                  detail.encode("utf-16-le")
-              ) // 2
+              # Nếu một testcase có quá nhiều nội dung lỗi
+              if message_length(detail) > MAX_LENGTH:
 
-              if detail_length > MAX_LENGTH:
-                  raise ValueError(
-                      "Tên test quá dài để gửi Discord"
+                  if current_chunk:
+
+                      chunks.append(current_chunk)
+                      current_chunk = ""
+
+                  chunks.extend(
+                      split_long_detail(detail)
                   )
 
+                  continue
+
               new_chunk = (
-                  current_chunk + "\n" + detail
+                  current_chunk + "\n\n" + detail
                   if current_chunk
                   else detail
               )
 
-              new_length = len(
-                  new_chunk.encode("utf-16-le")
-              ) // 2
-
-              if new_length > MAX_LENGTH:
+              if message_length(new_chunk) > MAX_LENGTH:
 
                   chunks.append(current_chunk)
                   current_chunk = detail
@@ -289,7 +678,7 @@ jobs:
               chunks.append(current_chunk)
 
           # ==========================================
-          # 8. GỬI TOÀN BỘ CHI TIẾT TEST CASE
+          # 13. GỬI TOÀN BỘ CHI TIẾT TEST CASE
           # ==========================================
 
           total_parts = len(chunks)
@@ -310,7 +699,7 @@ jobs:
 
           print("================================")
           print("HOÀN TẤT GỬI BÁO CÁO DISCORD")
-          print("Tổng số test chi tiết:", len(details))
+          print("Tổng số test chi tiết:", test_count)
           print("Số tin nhắn chi tiết:", total_parts)
           print("================================")
           PY
