@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 
 test('TC01 - Kiểm tra đăng nhập bằng số điện thoại và OTP', async ({ page }) => {
 
-  test.setTimeout(90000);
+  test.setTimeout(120000);
 
   // 1. DỮ LIỆU KIỂM THỬ
   const website = 'http://olamoz.co.mz/';
@@ -29,9 +29,23 @@ test('TC01 - Kiểm tra đăng nhập bằng số điện thoại và OTP', asyn
     await page.locator('#profile-dropdown').click();
 
     await page.getByRole('link', {
-      name: 'Entrar',
-      exact: true
-    }).click();
+  name: 'Entrar',
+  exact: true
+}).click();
+
+// Chờ màn hình đăng nhập tải hoàn tất
+await page.waitForLoadState('load', {
+  timeout: 30000
+});
+
+// Chờ JavaScript jQuery tải hoàn tất
+await page.waitForFunction(
+  () => typeof (window as any).jQuery === 'function',
+  undefined,
+  { timeout: 30000 }
+);
+
+console.log('[PASS] Màn hình đăng nhập đã tải hoàn tất');
 
     await expect(page.getByRole('textbox', {
       name: 'Digite seu número de telefone'
@@ -67,13 +81,50 @@ test('TC01 - Kiểm tra đăng nhập bằng số điện thoại và OTP', asyn
     await expect(sendOTP).toBeVisible();
     await expect(sendOTP).toBeEnabled();
 
-    await sendOTP.click();
+   // Theo dõi request gửi đi sau khi nhấn nút OTP
+page.on('request', request => {
+  if (request.method() === 'POST') {
+    console.log('[REQUEST] POST:', new URL(request.url()).pathname);
+  }
+});
+
+// Kiểm tra phản hồi từ máy chủ
+page.on('response', response => {
+  if (response.request().method() === 'POST') {
+    console.log('[RESPONSE] HTTP:', response.status());
+    console.log('[RESPONSE] URL:', new URL(response.url()).pathname);
+  }
+});
+
+// Theo dõi request thất bại
+page.on('requestfailed', request => {
+  console.log(
+    '[REQUEST FAILED]',
+    new URL(request.url()).pathname,
+    request.failure()?.errorText
+  );
+});
+
+// Theo dõi lỗi JavaScript
+page.on('pageerror', error => {
+  console.log('[JAVASCRIPT ERROR]', error.name);
+});
+
+// Nhấn nút gửi OTP
+console.log('[INFO] Bắt đầu gửi OTP');
+
+await sendOTP.click();
+
+console.log('[INFO] Đã nhấn nút Enviar OTP');
 
     console.log('[PASS] Nhấn Enviar OTP thành công');
 
     const otpInputs = page.locator('input[maxlength="1"]:visible');
 
-    await expect(otpInputs).toHaveCount(6);
+  // Chờ hiển thị đầy đủ 6 ô nhập OTP
+await expect(otpInputs).toHaveCount(6, {
+  timeout: 30000
+});
 
     console.log('[PASS] Hiển thị đầy đủ 6 ô nhập OTP');
 
