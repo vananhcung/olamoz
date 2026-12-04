@@ -157,7 +157,7 @@ jobs:
 
               message = str(message or "")
 
-              # Xóa mã màu trong log Playwright
+              # Xóa mã màu Playwright
               message = re.sub(
                   r"\x1b\[[0-?]*[ -/]*[@-~]",
                   "",
@@ -171,7 +171,7 @@ jobs:
                   message
               )
 
-              # Không hiển thị tham số URL
+              # Che tham số URL
               message = re.sub(
                   r"(https?://[^\s?]+)\?[^\s]*",
                   r"\1?[HIDDEN]",
@@ -191,12 +191,16 @@ jobs:
               if not results:
                   return []
 
-              # Lấy kết quả lần chạy cuối cùng
               result = results[-1]
 
               messages = []
 
-              for error in result.get("errors", []):
+              errors = list(result.get("errors") or [])
+
+              if result.get("error"):
+                  errors.append(result["error"])
+
+              for error in errors:
 
                   if isinstance(error, dict):
 
@@ -214,29 +218,10 @@ jobs:
                   if message and message not in messages:
                       messages.append(message)
 
-              # Dự phòng khi lỗi nằm trong trường error
-              if not messages:
-
-                  error = result.get("error") or {}
-
-                  if isinstance(error, dict):
-
-                      message = clean_error(
-                          error.get("message")
-                          or error.get("value")
-                          or ""
-                      )
-
-                  else:
-                      message = clean_error(error)
-
-                  if message:
-                      messages.append(message)
-
               return messages
 
           # ==========================================
-          # 5. PHÂN LOẠI NGUYÊN NHÂN LỖI NGUỒN TIN
+          # 5. PHÂN LOẠI NGUYÊN NHÂN LỖI
           # ==========================================
 
           def get_failure_reasons(test):
@@ -250,6 +235,76 @@ jobs:
                   if reason not in reasons:
                       reasons.append(reason)
 
+              # ======================================
+              # 5.1. NHẬN DIỆN LỖI OTP
+              # ======================================
+
+              for message in messages:
+
+                  lower = message.lower()
+
+                  if (
+                      'maxlength="1"' in lower
+                      and "tohavecount" in lower
+                      and re.search(
+                          r"expected:\s*6\b",
+                          lower
+                      )
+                  ):
+
+                      add_reason(
+                          "Không hiển thị đầy đủ 6 ô nhập OTP"
+                      )
+
+                  if (
+                      "enviar otp" in lower
+                      and "tobevisible" in lower
+                  ):
+
+                      add_reason(
+                          "Không hiển thị nút Enviar OTP"
+                      )
+
+                  if (
+                      "enviar otp" in lower
+                      and "tobeenabled" in lower
+                  ):
+
+                      add_reason(
+                          "Nút Enviar OTP không khả dụng"
+                      )
+
+                  if (
+                      "digite seu número de telefone" in lower
+                      and "tobevisible" in lower
+                  ):
+
+                      add_reason(
+                          "Không hiển thị ô nhập số điện thoại"
+                      )
+
+                  if (
+                      "digite seu número de telefone" in lower
+                      and "tohavevalue" in lower
+                  ):
+
+                      add_reason(
+                          "Giá trị số điện thoại nhập vào không đúng"
+                      )
+
+                  if (
+                      "entrar" in lower
+                      and "tobehidden" in lower
+                  ):
+
+                      add_reason(
+                          "Sau đăng nhập vẫn hiển thị nút Entrar"
+                      )
+
+              # ======================================
+              # 5.2. PHÂN TÍCH TỪNG DÒNG LỖI
+              # ======================================
+
               for message in messages:
 
                   for line in message.splitlines():
@@ -260,7 +315,7 @@ jobs:
                       if not line:
                           continue
 
-                      # Bỏ stack trace và thông tin kỹ thuật dư thừa
+                      # Bỏ thông tin kỹ thuật dư thừa
                       if lower.startswith((
                           "at ",
                           "call log:",
@@ -273,7 +328,7 @@ jobs:
                           continue
 
                       # ----------------------------------
-                      # LỖI BÀI VIẾT QUÁ 7 NGÀY
+                      # BÀI VIẾT QUÁ 7 NGÀY
                       # ----------------------------------
 
                       if re.search(
@@ -302,11 +357,11 @@ jobs:
                       for code in http_codes:
 
                           add_reason(
-                              f"Website trả về HTTP {code}"
+                              f"Website hoặc tài nguyên trả về HTTP {code}"
                           )
 
                       # ----------------------------------
-                      # LỖI DANH SÁCH BÀI VIẾT
+                      # DANH SÁCH BÀI VIẾT
                       # ----------------------------------
 
                       if re.search(
@@ -315,6 +370,9 @@ jobs:
                           r"|danh sách bài viết.{0,30}(?:rỗng|trống)"
                           r"|no articles found",
                           lower
+                      ) and not re.search(
+                          r"bài viết liên quan|bài viết gốc",
+                          lower
                       ):
 
                           add_reason(
@@ -322,7 +380,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI HÌNH ẢNH
+                      # HÌNH ẢNH BÀI VIẾT
                       # ----------------------------------
 
                       if re.search(
@@ -338,7 +396,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI TIÊU ĐỀ
+                      # TIÊU ĐỀ BÀI VIẾT
                       # ----------------------------------
 
                       if re.search(
@@ -354,7 +412,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI DANH MỤC
+                      # DANH MỤC BÀI VIẾT
                       # ----------------------------------
 
                       if re.search(
@@ -370,7 +428,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI NGUỒN TIN
+                      # TÊN NGUỒN TIN
                       # ----------------------------------
 
                       if re.search(
@@ -386,7 +444,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI NGÀY GIỜ ĐĂNG BÀI
+                      # NGÀY GIỜ ĐĂNG BÀI
                       # ----------------------------------
 
                       if re.search(
@@ -403,7 +461,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI ĐƯỜNG DẪN
+                      # ĐƯỜNG DẪN BÀI VIẾT
                       # ----------------------------------
 
                       if re.search(
@@ -419,7 +477,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI WIDGET
+                      # WIDGET
                       # ----------------------------------
 
                       if "widget" in lower and re.search(
@@ -432,7 +490,7 @@ jobs:
                           )
 
                       # ----------------------------------
-                      # LỖI PHÂN TRANG
+                      # PHÂN TRANG
                       # ----------------------------------
 
                       if re.search(
@@ -449,11 +507,207 @@ jobs:
                           )
 
                       # ----------------------------------
+                      # MÀN HÌNH ĐĂNG NHẬP
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không hiển thị.{0,30}màn hình đăng nhập"
+                          r"|không mở được.{0,30}màn hình đăng nhập",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không hiển thị màn hình đăng nhập"
+                          )
+
+                      # ----------------------------------
+                      # KHÔNG GỬI ĐƯỢC OTP
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không gửi được.{0,20}otp"
+                          r"|gửi otp thất bại",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không gửi được mã OTP"
+                          )
+
+                      # ----------------------------------
+                      # KHÔNG HIỂN THỊ 6 Ô OTP
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không hiển thị.{0,30}ô.{0,10}otp"
+                          r"|không.{0,20}6 ô.{0,10}otp",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không hiển thị đầy đủ 6 ô nhập OTP"
+                          )
+
+                      # ----------------------------------
+                      # LỖI NHẬP OTP
+                      # ----------------------------------
+
+                      if re.search(
+                          r"otp không hợp lệ"
+                          r"|mã otp không đúng"
+                          r"|sai mã otp"
+                          r"|otp hết hạn"
+                          r"|invalid otp"
+                          r"|expired otp",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Mã OTP không hợp lệ hoặc hết hạn"
+                          )
+
+                      # ----------------------------------
+                      # KHÔNG QUAY VỀ HOME
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không.{0,30}quay về home"
+                          r"|không.{0,30}chuyển về home",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không tự động quay về Home sau đăng nhập"
+                          )
+
+                      # ----------------------------------
+                      # ĐĂNG NHẬP THẤT BẠI
+                      # ----------------------------------
+
+                      if re.search(
+                          r"đăng nhập thất bại"
+                          r"|đăng nhập không thành công",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Đăng nhập không thành công"
+                          )
+
+                      # ----------------------------------
+                      # CHI TIẾT BÀI BÁO
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không.{0,30}nội dung chi tiết"
+                          r"|thiếu nội dung bài báo"
+                          r"|nội dung bài báo.{0,20}(rỗng|trống)",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không hiển thị đầy đủ nội dung bài báo"
+                          )
+
+                      # ----------------------------------
+                      # BÀI VIẾT LIÊN QUAN
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không.{0,30}bài viết liên quan"
+                          r"|thiếu bài viết liên quan",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không hiển thị bài viết liên quan"
+                          )
+
+                      # ----------------------------------
+                      # BÀI VIẾT GỐC
+                      # ----------------------------------
+
+                      if re.search(
+                          r"không truy cập được.{0,30}bài viết gốc"
+                          r"|không mở được.{0,30}bài viết gốc",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Không truy cập được bài viết gốc"
+                          )
+
+                      # ----------------------------------
+                      # LỖI THỜI TIẾT
+                      # ----------------------------------
+
+                      if re.search(
+                          r"thời tiết|nhiệt độ|tempo|weather",
+                          lower
+                      ) and re.search(
+                          r"null|undefined|nan|không|thiếu|sai|lỗi",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Dữ liệu thời tiết bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI TỶ GIÁ
+                      # ----------------------------------
+
+                      if re.search(
+                          r"tỷ giá|taxa de câmbio|exchange rate",
+                          lower
+                      ) and re.search(
+                          r"null|undefined|nan|không|thiếu|sai|lỗi",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Dữ liệu tỷ giá bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI BÓNG ĐÁ
+                      # ----------------------------------
+
+                      if re.search(
+                          r"bóng đá|futebol|football|tỷ số",
+                          lower
+                      ) and re.search(
+                          r"null|undefined|nan|không|thiếu|sai|lỗi",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Dữ liệu bóng đá bị thiếu hoặc không hợp lệ"
+                          )
+
+                      # ----------------------------------
+                      # LỖI DỮ LIỆU NULL
+                      # ----------------------------------
+
+                      if re.search(
+                          r"\bnull\b|\bundefined\b|\bnan\b",
+                          lower
+                      ) and re.search(
+                          r"lỗi|không hợp lệ|chứa|phát hiện|invalid",
+                          lower
+                      ):
+
+                          add_reason(
+                              "Phát hiện dữ liệu không hợp lệ"
+                          )
+
+                      # ----------------------------------
                       # LỖI TIMEOUT
                       # ----------------------------------
 
                       if re.search(
-                          r"timed out|timeout.{0,20}exceeded"
+                          r"timed out"
+                          r"|timeout.{0,30}exceeded"
                           r"|quá thời gian chờ",
                           lower
                       ):
@@ -462,13 +716,110 @@ jobs:
                               "Quá thời gian chờ phản hồi hoặc hiển thị dữ liệu"
                           )
 
-              # Không tự suy đoán khi chưa nhận diện được lỗi
+              # ======================================
+              # 5.3. NHẬN DIỆN ASSERTION PLAYWRIGHT
+              # ======================================
+
               if not reasons:
 
-                  add_reason(
-                      "Có điều kiện kiểm tra không đạt. "
-                      "Xem chi tiết lỗi trong Playwright Report."
-                  )
+                  for message in messages:
+
+                      lower = message.lower()
+
+                      if "tobevisible" in lower:
+
+                          add_reason(
+                              "Thành phần giao diện cần kiểm tra không hiển thị"
+                          )
+
+                      if "tobehidden" in lower:
+
+                          add_reason(
+                              "Thành phần giao diện chưa được ẩn đúng yêu cầu"
+                          )
+
+                      if "tohavecount" in lower:
+
+                          add_reason(
+                              "Số lượng thành phần hiển thị không đúng yêu cầu"
+                          )
+
+                      if "tohaveurl" in lower:
+
+                          add_reason(
+                              "Website không điều hướng đến đúng trang mong muốn"
+                          )
+
+                      if "tohavevalue" in lower:
+
+                          add_reason(
+                              "Giá trị dữ liệu không đúng kết quả mong muốn"
+                          )
+
+                      if "tobegreaterthan" in lower:
+
+                          add_reason(
+                              "Giá trị thực tế không lớn hơn ngưỡng yêu cầu"
+                          )
+
+                      if "tobelessthanorequal" in lower:
+
+                          add_reason(
+                              "Giá trị thực tế vượt quá ngưỡng cho phép"
+                          )
+
+                      if "tobeenabled" in lower:
+
+                          add_reason(
+                              "Thành phần giao diện không khả dụng"
+                          )
+
+                      if "net::err_" in lower:
+
+                          add_reason(
+                              "Không tải được tài nguyên hoặc kết nối website"
+                          )
+
+                      if "referenceerror" in lower:
+
+                          add_reason(
+                              "Phát sinh lỗi JavaScript ReferenceError"
+                          )
+
+                      if "typeerror" in lower:
+
+                          add_reason(
+                              "Phát sinh lỗi TypeError"
+                          )
+
+              # ======================================
+              # 5.4. LỖI CHƯA PHÂN LOẠI ĐƯỢC
+              # ======================================
+
+              if not reasons:
+
+                  results = test.get("results", [])
+                  result = results[-1] if results else {}
+
+                  if result.get("status") == "timedOut":
+
+                      add_reason(
+                          "Testcase vượt quá thời gian chạy cho phép"
+                      )
+
+                  elif result.get("status") == "interrupted":
+
+                      add_reason(
+                          "Quá trình kiểm thử bị gián đoạn"
+                      )
+
+                  else:
+
+                      add_reason(
+                          "Có điều kiện kiểm tra không đạt nhưng chưa "
+                          "nhận diện được nguyên nhân cụ thể. "
+                          "Xem Playwright Report."
+                      )
 
               return reasons
 
@@ -519,7 +870,7 @@ jobs:
               ])
 
               # ======================================
-              # 8. LẤY CHI TIẾT TỪNG TEST CASE
+              # 8. LẤY CHI TIẾT TẤT CẢ TESTCASE
               # ======================================
 
               def check_suite(suite):
@@ -533,7 +884,11 @@ jobs:
                           test_count += 1
 
                           status = test.get("status")
-                          title = spec.get("title", "Không có tên")
+
+                          title = spec.get(
+                              "title",
+                              "Không có tên"
+                          )
 
                           icon = {
                               "expected": "🟢 PASS",
@@ -544,33 +899,25 @@ jobs:
 
                           detail = f"{icon} - {title}"
 
-                          # Chỉ bổ sung nguyên nhân khi FAIL
+                          # Hiển thị nguyên nhân cho tất cả testcase FAIL
                           if status == "unexpected":
 
-                              # Chi tiết lỗi của các nguồn tin
-                              if "kiểm tra nguồn tin" in title.lower():
+                              reasons = get_failure_reasons(test)
 
-                                  reasons = get_failure_reasons(test)
+                              detail += "\n  Nguyên nhân:"
 
-                                  detail += "\n  Nguyên nhân:"
+                              for reason in reasons:
 
-                                  for reason in reasons:
-                                      detail += f"\n  • {reason}"
-
-                              else:
-
-                                  # Các testcase khác vẫn giữ thông báo ngắn
-                                  detail += (
-                                      "\n  • Xem nguyên nhân trong "
-                                      "Playwright Report."
-                                  )
+                                  detail += f"\n  • {reason}"
 
                           details.append(detail)
 
                   for child in suite.get("suites", []):
+
                       check_suite(child)
 
               for suite in report.get("suites", []):
+
                   check_suite(suite)
 
               print("Tổng số test:", total)
@@ -632,6 +979,7 @@ jobs:
                       current += char
 
               if current:
+
                   parts.append(current)
 
               return parts
@@ -645,7 +993,6 @@ jobs:
 
           for detail in details:
 
-              # Nếu một testcase có quá nhiều nội dung lỗi
               if message_length(detail) > MAX_LENGTH:
 
                   if current_chunk:
@@ -675,10 +1022,11 @@ jobs:
                   current_chunk = new_chunk
 
           if current_chunk:
+
               chunks.append(current_chunk)
 
           # ==========================================
-          # 13. GỬI TOÀN BỘ CHI TIẾT TEST CASE
+          # 13. GỬI TOÀN BỘ CHI TIẾT TESTCASE
           # ==========================================
 
           total_parts = len(chunks)
