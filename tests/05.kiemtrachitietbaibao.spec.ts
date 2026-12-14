@@ -416,11 +416,15 @@ async function getHomeArticle(
 // 8. ĐĂNG NHẬP OTP DUY NHẤT MỘT LẦN
 // =====================================================
 
+
 async function loginByOTP(
   page: Page,
   result: TestResult
 ) {
-  // Kiểm tra cấu hình trước khi gửi OTP
+  // ===============================================
+  // 1. KIỂM TRA CẤU HÌNH
+  // ===============================================
+
   if (!/^\d+$/.test(PHONE)) {
     throw new Error(
       'Chưa điền số điện thoại hợp lệ tại biến PHONE'
@@ -435,43 +439,215 @@ async function loginByOTP(
 
   const phone = phoneInput(page);
   const sendOTP = sendOTPButton(page);
+  const inputs = otpInputs(page);
 
-  await expect(phone).toBeVisible({
+  // ===============================================
+  // 2. CHỜ MÀN HÌNH ĐĂNG NHẬP TẢI HOÀN TẤT
+  // ===============================================
+
+  await page.waitForLoadState('load', {
+    timeout: 30000
+  });
+
+  await page.waitForFunction(
+    () => typeof (window as any).jQuery === 'function',
+    undefined,
+    { timeout: 30000 }
+  );
+
+  await expect(
+    phone,
+    'Không hiển thị ô nhập số điện thoại'
+  ).toBeVisible({
+    timeout: 30000
+  });
+
+  await expect(phone).toBeEditable({
     timeout: 15000
   });
 
-  // Nhập số điện thoại
+  console.log(
+    '[PASS] Màn hình đăng nhập đã tải hoàn tất'
+  );
+
+  // ===============================================
+  // 3. NHẬP SỐ ĐIỆN THOẠI
+  // ===============================================
+
+  await phone.click();
   await phone.fill(PHONE);
 
-  if (await phone.inputValue() !== PHONE) {
-    throw new Error(
-      'Số điện thoại nhập vào không đúng'
-    );
-  }
+  await expect(
+    phone,
+    'Số điện thoại nhập vào không đúng'
+  ).toHaveValue(PHONE);
 
   console.log('[PASS] Nhập số điện thoại');
 
-  await expect(sendOTP).toHaveCount(1);
-  await expect(sendOTP).toBeEnabled();
+  // ===============================================
+  // 4. KIỂM TRA NÚT GỬI OTP
+  // ===============================================
 
-  // Chỉ gửi OTP một lần
-  await sendOTP.click();
-  result.otpCount++;
-
-  console.log('[PASS] Đã gửi OTP');
-
-  const inputs = otpInputs(page);
-
-  await expect(
-    inputs,
-    'Không hiển thị đủ 6 ô OTP'
-  ).toHaveCount(6, {
+  await expect(sendOTP).toHaveCount(1, {
     timeout: 15000
   });
 
-  // Nhập lần lượt 6 chữ số OTP
+  await expect(
+    sendOTP,
+    'Không hiển thị nút Enviar OTP'
+  ).toBeVisible({
+    timeout: 15000
+  });
+
+  await expect(
+    sendOTP,
+    'Nút Enviar OTP không khả dụng'
+  ).toBeEnabled({
+    timeout: 15000
+  });
+
+  console.log('[PASS] Nút Enviar OTP khả dụng');
+
+  // ===============================================
+  // 5. BẤM GỬI OTP DUY NHẤT MỘT LẦN
+  // ===============================================
+
+  const requests: string[] = [];
+  const responses: string[] = [];
+
+  const onRequest = (
+    request: import('@playwright/test').Request
+  ) => {
+    if (
+      request.method() === 'POST' ||
+      ['xhr', 'fetch'].includes(request.resourceType())
+    ) {
+      const pathname = new URL(request.url()).pathname;
+
+      const message = cleanLog(
+        `${request.method()} ${pathname}`
+      );
+
+      requests.push(message);
+
+      console.log(`[REQUEST] ${message}`);
+    }
+  };
+
+  const onResponse = (response: Response) => {
+    const request = response.request();
+
+    if (
+      request.method() === 'POST' ||
+      ['xhr', 'fetch'].includes(request.resourceType())
+    ) {
+      const pathname = new URL(response.url()).pathname;
+
+      const message = cleanLog(
+        `HTTP ${response.status()} ${pathname}`
+      );
+
+      responses.push(message);
+
+      console.log(`[RESPONSE] ${message}`);
+    }
+  };
+
+  page.on('request', onRequest);
+  page.on('response', onResponse);
+
+  try {
+    console.log('[INFO] Bắt đầu bấm Enviar OTP');
+
+    await sendOTP.click({
+      timeout: 15000
+    });
+
+    result.otpCount++;
+
+    console.log('[INFO] Đã bấm Enviar OTP');
+    console.log('[INFO] Đang chờ hiển thị 6 ô OTP');
+
+    // =============================================
+    // 6. CHỜ HIỂN THỊ ĐẦY ĐỦ 6 Ô OTP
+    // =============================================
+
+    await expect(
+      inputs,
+      'Không hiển thị đủ 6 ô OTP'
+    ).toHaveCount(6, {
+      timeout: 30000
+    });
+
+    console.log('[PASS] Hiển thị đầy đủ 6 ô OTP');
+
+  } catch (error) {
+    const visibleCount = await inputs.count()
+      .catch(() => 0);
+
+    const totalCount = await page.locator(
+      'input[maxlength="1"]'
+    ).count().catch(() => 0);
+
+    const phoneVisible = await phone.isVisible()
+      .catch(() => false);
+
+    const buttonVisible = await sendOTP.isVisible()
+      .catch(() => false);
+
+    const messages = await page.locator(
+      '.alert:visible, ' +
+      '.invalid-feedback:visible, ' +
+      '[role="alert"]:visible'
+    ).allInnerTexts().catch(() => []);
+
+    console.error('\n===== CHẨN ĐOÁN LỖI OTP =====');
+
+    console.error(`Số ô OTP hiển thị: ${visibleCount}/6`);
+    console.error(`Tổng số ô OTP trong DOM: ${totalCount}`);
+    console.error(`Ô số điện thoại hiển thị: ${phoneVisible}`);
+    console.error(`Nút Enviar OTP hiển thị: ${buttonVisible}`);
+
+    console.error(
+      `URL hiện tại: ${cleanLog(page.url())}`
+    );
+
+    console.error(
+      `Số request ghi nhận: ${requests.length}`
+    );
+
+    console.error(
+      `Số response ghi nhận: ${responses.length}`
+    );
+
+    console.error(
+      'Thông báo hệ thống:',
+      cleanLog(messages.join(' | ')) || 'Không tìm thấy'
+    );
+
+    console.error('=============================');
+
+    throw error;
+
+  } finally {
+    page.off('request', onRequest);
+    page.off('response', onResponse);
+  }
+
+  // ===============================================
+  // 7. NHẬP LẦN LƯỢT 6 CHỮ SỐ OTP
+  // ===============================================
+
   for (let i = 0; i < OTP.length; i++) {
     const input = inputs.nth(i);
+
+    await expect(input).toBeVisible({
+      timeout: 10000
+    });
+
+    await expect(input).toBeEditable({
+      timeout: 10000
+    });
 
     await input.click();
     await input.fill('');
@@ -480,7 +656,8 @@ async function loginByOTP(
       delay: 150
     });
 
-    // Không kiểm tra ô cuối vì website tự chuyển trang
+    // Không kiểm tra giá trị ô cuối
+    // Vì website tự động chuyển trang
     if (i < OTP.length - 1) {
       if (await input.inputValue() !== OTP[i]) {
         throw new Error(
@@ -488,11 +665,16 @@ async function loginByOTP(
         );
       }
     }
+
+    console.log(`[PASS] Đã nhập ô OTP thứ ${i + 1}`);
   }
 
   console.log('[PASS] Đã nhập 6 chữ số OTP');
 
-  // Kiểm tra website tự động quay về Home
+  // ===============================================
+  // 8. KIỂM TRA TỰ ĐỘNG QUAY VỀ HOME
+  // ===============================================
+
   try {
     await expect.poll(
       async () => {
@@ -523,9 +705,9 @@ async function loginByOTP(
       '.alert:visible, ' +
       '.invalid-feedback:visible, ' +
       '[role="alert"]:visible'
-    ).allInnerTexts();
+    ).allInnerTexts().catch(() => []);
 
-    console.log(
+    console.error(
       'Thông báo hệ thống:',
       cleanLog(messages.join(' | ')) || 'Không tìm thấy'
     );
@@ -533,11 +715,16 @@ async function loginByOTP(
     throw error;
   }
 
+  // ===============================================
+  // 9. XÁC NHẬN ĐĂNG NHẬP THÀNH CÔNG
+  // ===============================================
+
   result.loginCount++;
 
   console.log('[PASS] Đăng nhập thành công');
   console.log('[PASS] Tự động quay về Home');
 }
+
 
 // =====================================================
 // 9. KIỂM TRA MỞ ĐÚNG BÀI BÁO
