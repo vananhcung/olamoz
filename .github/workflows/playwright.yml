@@ -2,8 +2,6 @@
 name: Playwright Tests
 
 on:
-  schedule:
-    - cron: '0 1 * * *'
   workflow_dispatch:
 
 jobs:
