@@ -3,7 +3,8 @@ import {
   expect,
   type Page,
   type Locator,
-  type Response
+  type Response,
+  type Request
 } from '@playwright/test';
 
 // =====================================================
@@ -12,7 +13,6 @@ import {
 
 const BASE_URL = 'http://olamoz.co.mz/';
 
-// Điền số điện thoại và OTP giống file 01.login.spec.ts
 const PHONE = '873297810';
 const OTP = '546221';
 
@@ -24,10 +24,15 @@ const INVALID_DATA = /\b(null|undefined|NaN)\b/i;
 const DATE_PATTERN =
   /(?:\d{1,2}:\d{2}\s+\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2})/;
 
-test.describe.configure({ retries: 0 });
+const HOME_URL =
+  /^https?:\/\/(?:www\.)?olamoz\.co\.mz\/(?:;jsessionid=[^/?#;]+\/?)?(?:[?#].*)?$/i;
 
-// Thời gian tối đa: 4 phút
-test.setTimeout(240000);
+test.describe.configure({
+  retries: 0
+});
+
+// Thời gian tối đa: 5 phút
+test.setTimeout(300000);
 
 // Đảm bảo bắt đầu bằng phiên chưa đăng nhập
 test.use({
@@ -69,15 +74,16 @@ interface TestResult {
 }
 
 // =====================================================
-// 3. HÀM HỖ TRỢ DÙNG CHUNG
+// 3. HÀM HỖ TRỢ
 // =====================================================
 
 function normalize(text: string) {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-// Loại bỏ mã phiên khỏi nội dung ghi log
+// Ẩn thông tin nhạy cảm trong log
 function cleanLog(text: string) {
+
   let value = text.replace(
     /;jsessionid=[^/?;#\s]+/gi,
     ''
@@ -95,20 +101,26 @@ function cleanLog(text: string) {
 }
 
 function printHeader(title: string) {
+
   console.log('\n========================================');
   console.log(title);
   console.log('========================================');
+
 }
 
 function validText(text: string) {
+
   return (
     text.trim().length > 0 &&
     !INVALID_DATA.test(text)
   );
+
 }
 
 function validUrl(value: string) {
+
   try {
+
     if (!validText(value) || value.startsWith('#')) {
       return false;
     }
@@ -118,47 +130,65 @@ function validUrl(value: string) {
     return ['http:', 'https:'].includes(url.protocol);
 
   } catch {
+
     return false;
+
   }
+
 }
 
 function getArticleId(value: string) {
+
   try {
+
     return new URL(value, BASE_URL)
       .pathname.match(/\/news\/(\d+)/)?.[1] || '';
 
   } catch {
+
     return '';
+
   }
+
 }
 
-// Ghi nhận lỗi nhưng vẫn tiếp tục kiểm tra
+// Ghi nhận lỗi
 function check(
   condition: boolean,
   message: string,
   result: TestResult
 ) {
+
   const detail = cleanLog(message);
 
   if (!condition) {
+
     result.errors.push(detail);
+
     console.error(`[FAIL] ${detail}`);
+
   }
 
   return condition;
+
 }
 
-// Ghi nhận cảnh báo, không ghi trùng
+// Ghi nhận cảnh báo
 function warning(
   message: string,
   result: TestResult
 ) {
+
   const detail = cleanLog(message);
 
   if (!result.warnings.includes(detail)) {
+
     result.warnings.push(detail);
+
     console.warn(`[WARNING] ${detail}`);
+
   }
+
 }
 
 // Kiểm tra phần tử hiển thị
@@ -166,21 +196,27 @@ async function visible(
   locator: Locator,
   timeout = 5000
 ) {
+
   return locator.waitFor({
     state: 'visible',
     timeout
   })
     .then(() => true)
     .catch(() => false);
+
 }
 
 // Đọc nội dung phần tử
 async function readText(locator: Locator) {
+
   return normalize(
+
     await locator.innerText({
       timeout: 5000
     }).catch(() => '')
+
   );
+
 }
 
 // =====================================================
@@ -196,6 +232,7 @@ async function runStep(
 ): Promise<boolean> {
 
   if (!canRun) {
+
     result.steps.push({
       name,
       status: 'BLOCKED',
@@ -203,9 +240,12 @@ async function runStep(
       duration: 0
     });
 
-    console.log(`[BLOCKED] ${name}: ${blockedReason}`);
+    console.log(
+      `[BLOCKED] ${name}: ${blockedReason}`
+    );
 
     return false;
+
   }
 
   printHeader(name);
@@ -214,21 +254,31 @@ async function runStep(
   const before = result.errors.length;
 
   try {
+
     await test.step(name, action);
 
   } catch (error) {
+
     const message =
       error instanceof Error
         ? error.message
         : String(error);
 
-    check(false, `${name}: ${message}`, result);
+    check(
+      false,
+      `${name}: ${message}`,
+      result
+    );
+
   }
 
   const errors = result.errors.length - before;
+
   const duration = (Date.now() - start) / 1000;
 
-  const status = errors === 0 ? 'PASS' : 'FAIL';
+  const status = errors === 0
+    ? 'PASS'
+    : 'FAIL';
 
   result.steps.push({
     name,
@@ -243,6 +293,7 @@ async function runStep(
   );
 
   return status === 'PASS';
+
 }
 
 // =====================================================
@@ -253,34 +304,47 @@ function monitorWebsite(
   page: Page,
   result: TestResult
 ) {
+
+  // Theo dõi lỗi JavaScript
   page.on('pageerror', error => {
+
     warning(
       `JavaScript: ${error.message}`,
       result
     );
+
   });
 
+  // Theo dõi request thất bại
   page.on('requestfailed', request => {
+
     warning(
       `Request lỗi: ${request.url()} - ` +
       `${request.failure()?.errorText}`,
       result
     );
+
   });
 
+  // Theo dõi HTTP lỗi
   page.on('response', response => {
+
     const type = response.request().resourceType();
 
     if (
       ['document', 'xhr', 'fetch'].includes(type) &&
       response.status() >= 400
     ) {
+
       warning(
         `HTTP ${response.status()}: ${response.url()}`,
         result
       );
+
     }
+
   });
+
 }
 
 // =====================================================
@@ -288,51 +352,72 @@ function monitorWebsite(
 // =====================================================
 
 function phoneInput(page: Page) {
+
   return page.getByRole('textbox', {
     name: 'Digite seu número de telefone'
   });
+
 }
 
 function sendOTPButton(page: Page) {
+
   return page.getByRole('button', {
     name: 'Enviar OTP',
     exact: true
-  }).filter({ visible: true });
+  }).filter({
+    visible: true
+  });
+
 }
 
 function otpInputs(page: Page) {
+
   return page.locator(
     'input[maxlength="1"]:visible'
   );
+
 }
 
-function articleHeading(page: Page, title: string) {
+function articleHeading(
+  page: Page,
+  title: string
+) {
+
   return page.getByRole('heading', {
     name: title,
     exact: true
   }).first();
+
 }
 
 function originalLink(page: Page) {
+
   return page.getByRole('link', {
     name: /Ligação original:/i
   }).first();
+
 }
 
 function relatedHeading(page: Page) {
+
   return page.getByText('Relacionadas', {
     exact: true
   }).first();
+
 }
 
 function relatedItems(page: Page) {
+
   return page.locator('.col-12.item:visible');
+
 }
 
 function followButton(page: Page) {
+
   return page.getByText(
     /^(Não seguir|Seguir)$/i
   ).first();
+
 }
 
 // =====================================================
@@ -347,15 +432,17 @@ async function getArticle(
     'a[href*="/news/"]:visible'
   );
 
-  // Đọc dữ liệu các link trong một lần
   const data = await links.evaluateAll(elements =>
+
     elements.map(element => ({
       title: (element as HTMLElement).innerText,
       href: element.getAttribute('href') || ''
     }))
+
   );
 
   for (let i = 0; i < data.length; i++) {
+
     const title = normalize(data[i].title);
     const href = data[i].href;
     const id = getArticleId(href);
@@ -365,16 +452,20 @@ async function getArticle(
       validUrl(href) &&
       id
     ) {
+
       return {
         id,
         title,
         url: new URL(href, BASE_URL).href,
         link: links.nth(i)
       };
+
     }
+
   }
 
   return undefined;
+
 }
 
 // Chọn bài báo hợp lệ trên Home
@@ -387,63 +478,147 @@ async function getHomeArticle(
   await expect(
     articles.first(),
     'Không hiển thị danh sách bài báo trên Home'
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({
+    timeout: 15000
+  });
 
   const total = await articles.count();
 
   console.log(`Tổng số bài báo trên Home: ${total}`);
 
   for (let i = 0; i < total; i++) {
+
     const article = await getArticle(
       articles.nth(i)
     );
 
     if (article) {
+
       console.log(`ID: ${article.id}`);
       console.log(`Tiêu đề: ${article.title}`);
       console.log(`URL: /news/${article.id}`);
 
       return article;
+
     }
+
   }
 
   throw new Error(
     'Không tìm thấy bài báo hợp lệ trên Home'
   );
+
 }
 
 // =====================================================
-// 8. ĐĂNG NHẬP OTP DUY NHẤT MỘT LẦN
+// 8. GHI LOG CHẨN ĐOÁN ĐĂNG NHẬP
 // =====================================================
 
+async function logLoginState(page: Page) {
+
+  const messages = await page.locator(
+    '.alert:visible, ' +
+    '.invalid-feedback:visible, ' +
+    '[role="alert"]:visible'
+  ).allInnerTexts().catch(() => []);
+
+  const phoneVisible = await phoneInput(page)
+    .isVisible()
+    .catch(() => false);
+
+  const otpCount = await otpInputs(page)
+    .count()
+    .catch(() => 0);
+
+  const totalOTP = await page.locator(
+    'input[maxlength="1"]'
+  ).count().catch(() => 0);
+
+  const sendButtonVisible = await sendOTPButton(page)
+    .isVisible()
+    .catch(() => false);
+
+  const articleCount = await page.locator(
+    ARTICLE_SELECTOR
+  ).count().catch(() => 0);
+
+  console.log('\n===== CHẨN ĐOÁN ĐĂNG NHẬP =====');
+
+  console.log(
+    `URL hiện tại: ${cleanLog(page.url())}`
+  );
+
+  console.log(
+    `Đang ở Home: ${HOME_URL.test(page.url())}`
+  );
+
+  console.log(
+    `Ô số điện thoại hiển thị: ${phoneVisible}`
+  );
+
+  console.log(
+    `Nút Enviar OTP hiển thị: ${sendButtonVisible}`
+  );
+
+  console.log(
+    `Số ô OTP hiển thị: ${otpCount}/6`
+  );
+
+  console.log(
+    `Tổng số ô OTP trong DOM: ${totalOTP}`
+  );
+
+  console.log(
+    `Số bài báo hiển thị: ${articleCount}`
+  );
+
+  console.log(
+    'Thông báo hệ thống:',
+    cleanLog(messages.join(' | ')) || 'Không tìm thấy'
+  );
+
+  console.log('================================');
+
+}
+
+// =====================================================
+// 9. ĐĂNG NHẬP BẰNG SỐ ĐIỆN THOẠI VÀ OTP
+// =====================================================
 
 async function loginByOTP(
   page: Page,
   result: TestResult
 ) {
-  // ===============================================
-  // 1. KIỂM TRA CẤU HÌNH
-  // ===============================================
+
+  // -----------------------------------------------
+  // 9.1. Kiểm tra dữ liệu kiểm thử
+  // -----------------------------------------------
 
   if (!/^\d+$/.test(PHONE)) {
+
     throw new Error(
-      'Chưa điền số điện thoại hợp lệ tại biến PHONE'
+      'Số điện thoại kiểm thử không hợp lệ'
     );
+
   }
 
   if (!/^\d{6}$/.test(OTP)) {
+
     throw new Error(
-      'Chưa điền mã OTP gồm 6 chữ số tại biến OTP'
+      'OTP phải gồm đúng 6 chữ số'
     );
+
   }
 
   const phone = phoneInput(page);
+
   const sendOTP = sendOTPButton(page);
+
   const inputs = otpInputs(page);
 
-  // ===============================================
-  // 2. CHỜ MÀN HÌNH ĐĂNG NHẬP TẢI HOÀN TẤT
-  // ===============================================
+  // -----------------------------------------------
+  // 9.2. Chờ màn hình đăng nhập tải hoàn tất
+  // -----------------------------------------------
 
   await page.waitForLoadState('load', {
     timeout: 30000
@@ -452,7 +627,9 @@ async function loginByOTP(
   await page.waitForFunction(
     () => typeof (window as any).jQuery === 'function',
     undefined,
-    { timeout: 30000 }
+    {
+      timeout: 30000
+    }
   );
 
   await expect(
@@ -462,7 +639,10 @@ async function loginByOTP(
     timeout: 30000
   });
 
-  await expect(phone).toBeEditable({
+  await expect(
+    phone,
+    'Không thể nhập số điện thoại'
+  ).toBeEditable({
     timeout: 15000
   });
 
@@ -470,11 +650,12 @@ async function loginByOTP(
     '[PASS] Màn hình đăng nhập đã tải hoàn tất'
   );
 
-  // ===============================================
-  // 3. NHẬP SỐ ĐIỆN THOẠI
-  // ===============================================
+  // -----------------------------------------------
+  // 9.3. Nhập số điện thoại
+  // -----------------------------------------------
 
   await phone.click();
+
   await phone.fill(PHONE);
 
   await expect(
@@ -484,9 +665,9 @@ async function loginByOTP(
 
   console.log('[PASS] Nhập số điện thoại');
 
-  // ===============================================
-  // 4. KIỂM TRA NÚT GỬI OTP
-  // ===============================================
+  // -----------------------------------------------
+  // 9.4. Kiểm tra nút Enviar OTP
+  // -----------------------------------------------
 
   await expect(sendOTP).toHaveCount(1, {
     timeout: 15000
@@ -508,21 +689,24 @@ async function loginByOTP(
 
   console.log('[PASS] Nút Enviar OTP khả dụng');
 
-  // ===============================================
-  // 5. BẤM GỬI OTP DUY NHẤT MỘT LẦN
-  // ===============================================
+  // -----------------------------------------------
+  // 9.5. Theo dõi request và response OTP
+  // -----------------------------------------------
 
   const requests: string[] = [];
+
   const responses: string[] = [];
 
-  const onRequest = (
-    request: import('@playwright/test').Request
-  ) => {
+  const onRequest = (request: Request) => {
+
     if (
       request.method() === 'POST' ||
       ['xhr', 'fetch'].includes(request.resourceType())
     ) {
-      const pathname = new URL(request.url()).pathname;
+
+      const pathname = new URL(
+        request.url()
+      ).pathname;
 
       const message = cleanLog(
         `${request.method()} ${pathname}`
@@ -531,17 +715,23 @@ async function loginByOTP(
       requests.push(message);
 
       console.log(`[REQUEST] ${message}`);
+
     }
+
   };
 
   const onResponse = (response: Response) => {
+
     const request = response.request();
 
     if (
       request.method() === 'POST' ||
       ['xhr', 'fetch'].includes(request.resourceType())
     ) {
-      const pathname = new URL(response.url()).pathname;
+
+      const pathname = new URL(
+        response.url()
+      ).pathname;
 
       const message = cleanLog(
         `HTTP ${response.status()} ${pathname}`
@@ -550,14 +740,22 @@ async function loginByOTP(
       responses.push(message);
 
       console.log(`[RESPONSE] ${message}`);
+
     }
+
   };
 
   page.on('request', onRequest);
+
   page.on('response', onResponse);
 
   try {
-    console.log('[INFO] Bắt đầu bấm Enviar OTP');
+
+    // ---------------------------------------------
+    // 9.6. Gửi OTP duy nhất một lần
+    // ---------------------------------------------
+
+    console.log('[INFO] Bắt đầu gửi OTP');
 
     await sendOTP.click({
       timeout: 15000
@@ -565,175 +763,256 @@ async function loginByOTP(
 
     result.otpCount++;
 
-    console.log('[INFO] Đã bấm Enviar OTP');
-    console.log('[INFO] Đang chờ hiển thị 6 ô OTP');
+    console.log('[PASS] Đã nhấn nút Enviar OTP');
 
-    // =============================================
-    // 6. CHỜ HIỂN THỊ ĐẦY ĐỦ 6 Ô OTP
-    // =============================================
+    // ---------------------------------------------
+    // 9.7. Chờ hiển thị đầy đủ 6 ô OTP
+    // ---------------------------------------------
+
+    console.log('[INFO] Đang chờ hiển thị 6 ô OTP');
 
     await expect(
       inputs,
-      'Không hiển thị đủ 6 ô OTP'
+      'Không hiển thị đầy đủ 6 ô nhập OTP'
     ).toHaveCount(6, {
-      timeout: 30000
+      timeout: 60000
     });
 
-    console.log('[PASS] Hiển thị đầy đủ 6 ô OTP');
-
-  } catch (error) {
-    const visibleCount = await inputs.count()
-      .catch(() => 0);
-
-    const totalCount = await page.locator(
-      'input[maxlength="1"]'
-    ).count().catch(() => 0);
-
-    const phoneVisible = await phone.isVisible()
-      .catch(() => false);
-
-    const buttonVisible = await sendOTP.isVisible()
-      .catch(() => false);
-
-    const messages = await page.locator(
-      '.alert:visible, ' +
-      '.invalid-feedback:visible, ' +
-      '[role="alert"]:visible'
-    ).allInnerTexts().catch(() => []);
-
-    console.error('\n===== CHẨN ĐOÁN LỖI OTP =====');
-
-    console.error(`Số ô OTP hiển thị: ${visibleCount}/6`);
-    console.error(`Tổng số ô OTP trong DOM: ${totalCount}`);
-    console.error(`Ô số điện thoại hiển thị: ${phoneVisible}`);
-    console.error(`Nút Enviar OTP hiển thị: ${buttonVisible}`);
-
-    console.error(
-      `URL hiện tại: ${cleanLog(page.url())}`
+    console.log(
+      '[PASS] Hiển thị đầy đủ 6 ô nhập OTP'
     );
 
+    // ---------------------------------------------
+    // 9.8. Nhập lần lượt 6 chữ số OTP
+    // ---------------------------------------------
+
+    for (let i = 0; i < OTP.length; i++) {
+
+      const input = inputs.nth(i);
+
+      await expect(
+        input,
+        `Không hiển thị ô OTP thứ ${i + 1}`
+      ).toBeVisible({
+        timeout: 10000
+      });
+
+      await expect(
+        input,
+        `Không thể nhập ô OTP thứ ${i + 1}`
+      ).toBeEditable({
+        timeout: 10000
+      });
+
+      await input.click();
+
+      await input.fill('');
+
+      await input.pressSequentially(
+        OTP[i],
+        {
+          delay: 150
+        }
+      );
+
+      // Không kiểm tra lại ô cuối vì hệ thống
+      // có thể tự động chuyển về Home
+      if (i < OTP.length - 1) {
+
+        if (await input.inputValue() !== OTP[i]) {
+
+          throw new Error(
+            `Nhập OTP không thành công tại ô ${i + 1}`
+          );
+
+        }
+
+      }
+
+      console.log(
+        `[PASS] Đã nhập ô OTP thứ ${i + 1}`
+      );
+
+    }
+
+    console.log('[PASS] Đã nhập đầy đủ 6 chữ số OTP');
+
+    // =============================================
+    // 9.9. KIỂM TRA TỰ ĐỘNG QUAY VỀ HOME
+    // =============================================
+
+    console.log(
+      '[INFO] Đang chờ hệ thống xác thực OTP'
+    );
+
+    console.log(
+      '[INFO] Đang chờ tự động quay về Home'
+    );
+
+    try {
+
+      await expect(
+        page,
+        'Không tự động quay về Home sau khi nhập OTP'
+      ).toHaveURL(
+        HOME_URL,
+        {
+          timeout: 60000
+        }
+      );
+
+    } catch {
+
+      throw new Error(
+        'Sau khi nhập đủ 6 chữ số OTP và chờ 60 giây, ' +
+        'hệ thống chưa tự động quay về Home. ' +
+        `URL hiện tại: ${cleanLog(page.url())}`
+      );
+
+    }
+
+    console.log(
+      '[PASS] Hệ thống tự động quay về Home'
+    );
+
+    console.log(
+      `URL sau đăng nhập: ${cleanLog(page.url())}`
+    );
+
+    // ---------------------------------------------
+    // 9.10. Kiểm tra màn hình nhập số điện thoại
+    // ---------------------------------------------
+
+    await expect(
+      phone,
+      'Đã quay về Home nhưng vẫn hiển thị ô nhập số điện thoại'
+    ).toBeHidden({
+      timeout: 15000
+    });
+
+    console.log(
+      '[PASS] Không còn màn hình nhập số điện thoại'
+    );
+
+    // ---------------------------------------------
+    // 9.11. Kiểm tra màn hình OTP
+    // ---------------------------------------------
+
+    await expect(
+      inputs,
+      'Đã quay về Home nhưng vẫn hiển thị ô nhập OTP'
+    ).toHaveCount(0, {
+      timeout: 15000
+    });
+
+    console.log(
+      '[PASS] Không còn màn hình nhập OTP'
+    );
+
+    // ---------------------------------------------
+    // 9.12. Kiểm tra danh sách bài báo
+    // ---------------------------------------------
+
+    await expect(
+      page.locator(ARTICLE_SELECTOR).first(),
+      'Đã quay về Home nhưng không hiển thị danh sách bài báo'
+    ).toBeVisible({
+      timeout: 15000
+    });
+
+    console.log(
+      '[PASS] Hiển thị danh sách bài báo trên Home'
+    );
+
+    // ---------------------------------------------
+    // 9.13. Kiểm tra trạng thái tài khoản
+    // ---------------------------------------------
+
+    const profile = page.locator(
+      '#profile-dropdown'
+    );
+
+    await expect(
+      profile,
+      'Không hiển thị biểu tượng tài khoản sau đăng nhập'
+    ).toBeVisible({
+      timeout: 15000
+    });
+
+    // Mở menu tài khoản để kiểm tra trạng thái
+    await profile.click();
+
+    const loginLink = page.getByRole('link', {
+      name: 'Entrar',
+      exact: true
+    });
+
+    await expect(
+      loginLink,
+      'Sau khi nhập OTP, tài khoản vẫn hiển thị chức năng Entrar'
+    ).toBeHidden({
+      timeout: 15000
+    });
+
+    console.log(
+      '[PASS] Tài khoản không còn hiển thị Entrar'
+    );
+
+    // Đóng menu tài khoản nếu đang mở
+    if (
+      await profile.getAttribute('aria-expanded') === 'true'
+    ) {
+
+      await profile.click();
+
+    }
+
+    // ---------------------------------------------
+    // 9.14. Xác nhận đăng nhập thành công
+    // ---------------------------------------------
+
+    result.loginCount++;
+
+    console.log('[PASS] Đăng nhập thành công');
+
+  } catch (error) {
+
     console.error(
+      '[FAIL] Phát sinh lỗi trong quá trình xác thực OTP'
+    );
+
+    await logLoginState(page);
+
+    console.log(
       `Số request ghi nhận: ${requests.length}`
     );
 
-    console.error(
+    console.log(
       `Số response ghi nhận: ${responses.length}`
     );
-
-    console.error(
-      'Thông báo hệ thống:',
-      cleanLog(messages.join(' | ')) || 'Không tìm thấy'
-    );
-
-    console.error('=============================');
 
     throw error;
 
   } finally {
+
     page.off('request', onRequest);
+
     page.off('response', onResponse);
+
   }
 
-  // ===============================================
-  // 7. NHẬP LẦN LƯỢT 6 CHỮ SỐ OTP
-  // ===============================================
-
-  for (let i = 0; i < OTP.length; i++) {
-    const input = inputs.nth(i);
-
-    await expect(input).toBeVisible({
-      timeout: 10000
-    });
-
-    await expect(input).toBeEditable({
-      timeout: 10000
-    });
-
-    await input.click();
-    await input.fill('');
-
-    await input.pressSequentially(OTP[i], {
-      delay: 150
-    });
-
-    // Không kiểm tra giá trị ô cuối
-    // Vì website tự động chuyển trang
-    if (i < OTP.length - 1) {
-      if (await input.inputValue() !== OTP[i]) {
-        throw new Error(
-          `Nhập OTP không thành công tại ô ${i + 1}`
-        );
-      }
-    }
-
-    console.log(`[PASS] Đã nhập ô OTP thứ ${i + 1}`);
-  }
-
-  console.log('[PASS] Đã nhập 6 chữ số OTP');
-
-  // ===============================================
-  // 8. KIỂM TRA TỰ ĐỘNG QUAY VỀ HOME
-  // ===============================================
-
-  try {
-    await expect.poll(
-      async () => {
-        const pathname = new URL(page.url())
-          .pathname.replace(
-            /;jsessionid=[^/;?]*/gi,
-            ''
-          );
-
-        return (
-          pathname === '/' &&
-          await page.locator(
-            ARTICLE_SELECTOR
-          ).first().isVisible() &&
-          !(await phone.isVisible()) &&
-          await inputs.count() === 0
-        );
-      },
-      {
-        timeout: 30000,
-        message:
-          'Đăng nhập không thành công hoặc chưa quay về Home'
-      }
-    ).toBe(true);
-
-  } catch (error) {
-    const messages = await page.locator(
-      '.alert:visible, ' +
-      '.invalid-feedback:visible, ' +
-      '[role="alert"]:visible'
-    ).allInnerTexts().catch(() => []);
-
-    console.error(
-      'Thông báo hệ thống:',
-      cleanLog(messages.join(' | ')) || 'Không tìm thấy'
-    );
-
-    throw error;
-  }
-
-  // ===============================================
-  // 9. XÁC NHẬN ĐĂNG NHẬP THÀNH CÔNG
-  // ===============================================
-
-  result.loginCount++;
-
-  console.log('[PASS] Đăng nhập thành công');
-  console.log('[PASS] Tự động quay về Home');
 }
 
-
 // =====================================================
-// 9. KIỂM TRA MỞ ĐÚNG BÀI BÁO
+// 10. KIỂM TRA MỞ ĐÚNG BÀI BÁO
 // =====================================================
 
 async function verifyArticle(
   page: Page,
   article: Article
 ) {
+
+  // Kiểm tra ID bài báo
   await expect.poll(
     () => getArticleId(page.url()),
     {
@@ -742,25 +1021,39 @@ async function verifyArticle(
     }
   ).toBe(article.id);
 
+  // Kiểm tra tiêu đề
   await expect(
     articleHeading(page, article.title),
     'Không hiển thị đúng tiêu đề bài báo'
-  ).toBeVisible({ timeout: 15000 });
+  ).toBeVisible({
+    timeout: 15000
+  });
 
+  // Kiểm tra không yêu cầu đăng nhập lại
   await expect(
     phoneInput(page),
-    'Hệ thống yêu cầu đăng nhập lại'
-  ).toBeHidden();
+    'Hệ thống yêu cầu đăng nhập lại khi mở bài báo'
+  ).toBeHidden({
+    timeout: 15000
+  });
 
-  await expect(otpInputs(page)).toHaveCount(0);
+  await expect(
+    otpInputs(page),
+    'Hệ thống yêu cầu nhập lại OTP khi mở bài báo'
+  ).toHaveCount(0, {
+    timeout: 15000
+  });
 
   console.log('[PASS] Mở đúng bài báo');
+
   console.log('[PASS] Không yêu cầu đăng nhập lại');
+
   console.log(`Tiêu đề: ${article.title}`);
+
 }
 
 // =====================================================
-// 10. XÁC ĐỊNH VÙNG CHI TIẾT
+// 11. XÁC ĐỊNH VÙNG NỘI DUNG CHI TIẾT
 // =====================================================
 
 async function getDetailContent(
@@ -774,9 +1067,14 @@ async function getDetailContent(
   );
 
   const candidates = [
+
     page.locator('article:visible')
-      .filter({ has: heading })
-      .filter({ has: page.locator('figure') })
+      .filter({
+        has: heading
+      })
+      .filter({
+        has: page.locator('figure')
+      })
       .first(),
 
     heading.locator(
@@ -788,27 +1086,34 @@ async function getDetailContent(
     heading.locator(
       'xpath=ancestor::div[.//figure][1]'
     )
+
   ];
 
   for (const candidate of candidates) {
+
     if (
       await candidate.count() > 0 &&
       await candidate.isVisible()
     ) {
+
       return candidate;
+
     }
+
   }
 
   throw new Error(
-    'Không xác định được vùng nội dung chi tiết'
+    'Không xác định được vùng nội dung chi tiết bài báo'
   );
+
 }
 
 // =====================================================
-// 11. KIỂM TRA NGÀY GIỜ ĐĂNG
+// 12. KIỂM TRA NGÀY GIỜ ĐĂNG
 // =====================================================
 
 function validPublishedDate(text: string) {
+
   const dateMatch = text.match(
     /(\d{1,2})\/(\d{1,2})\/(\d{4})/
   );
@@ -818,7 +1123,9 @@ function validPublishedDate(text: string) {
   );
 
   if (!dateMatch || !timeMatch) {
+
     return false;
+
   }
 
   const day = Number(dateMatch[1]);
@@ -829,6 +1136,7 @@ function validPublishedDate(text: string) {
   const minute = Number(timeMatch[2]);
 
   const date = new Date(
+
     Date.UTC(
       year,
       month - 1,
@@ -836,10 +1144,12 @@ function validPublishedDate(text: string) {
       hour,
       minute
     )
+
   );
 
-  // Kiểm tra ngày tháng và giờ thực tế
+  // Kiểm tra ngày tháng và giờ hợp lệ
   const valid =
+
     date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day &&
@@ -847,7 +1157,9 @@ function validPublishedDate(text: string) {
     date.getUTCMinutes() === minute;
 
   if (!valid) {
+
     return false;
+
   }
 
   // Mozambique sử dụng UTC+2
@@ -856,10 +1168,11 @@ function validPublishedDate(text: string) {
 
   // Ngày đăng không nằm trong tương lai
   return publishedTime <= Date.now();
+
 }
 
 // =====================================================
-// 12. KIỂM TRA HÌNH ẢNH
+// 13. KIỂM TRA HÌNH ẢNH
 // =====================================================
 
 async function checkImages(
@@ -867,6 +1180,7 @@ async function checkImages(
   label: string,
   result: TestResult
 ) {
+
   const total = await images.count();
 
   result.imageCount += total;
@@ -876,46 +1190,60 @@ async function checkImages(
     `${label}: Không có hình ảnh`,
     result
   )) {
+
     return;
+
   }
 
   for (let i = 0; i < total; i++) {
+
     const image = images.nth(i);
 
     let loaded = false;
 
     try {
+
       // Cuộn đến ảnh để kích hoạt lazy loading
       await image.scrollIntoViewIfNeeded({
         timeout: 5000
       });
 
-      // Chỉ chờ khi ảnh chưa tải thành công
       await expect.poll(
         () => image.evaluate(element => {
+
           const img = element as HTMLImageElement;
 
           return (
+
             img.complete &&
             img.naturalWidth > 0 &&
             img.naturalHeight > 0
+
           );
+
         }),
-        { timeout: 5000 }
+        {
+          timeout: 5000
+        }
       ).toBe(true);
 
       loaded = true;
 
     } catch {
+
       loaded = false;
+
     }
 
     if (!loaded) {
+
       result.imageFailed++;
 
       const src = await image.getAttribute(
         'src',
-        { timeout: 1000 }
+        {
+          timeout: 1000
+        }
       ).catch(() => '');
 
       check(
@@ -923,12 +1251,15 @@ async function checkImages(
         `${label}: Ảnh ${i + 1} không tải được - ${src}`,
         result
       );
+
     }
+
   }
+
 }
 
 // =====================================================
-// 13. KIỂM TRA GIAO DIỆN CHI TIẾT
+// 14. KIỂM TRA GIAO DIỆN CHI TIẾT
 // =====================================================
 
 async function checkDetailInterface(
@@ -936,72 +1267,88 @@ async function checkDetailInterface(
   content: Locator,
   result: TestResult
 ) {
-  // Tiêu đề đã được kiểm tra khi mở chi tiết
-  // Không cần kiểm tra lại
 
   const sections = [
+
     {
       name: 'Thông tin nguồn và ngày giờ đăng',
       locator: content.getByText(
         DATE_PATTERN
       ).first()
     },
+
     {
       name: 'Nút theo dõi nguồn tin',
       locator: followButton(page)
     },
+
     {
       name: 'Hình ảnh bài báo',
       locator: content.locator(
         'figure img:visible'
       ).first()
     },
+
     {
       name: 'Nội dung bài báo',
       locator: content.locator(
         'p:visible'
       ).first()
     },
+
     {
       name: 'Đường dẫn bài báo gốc',
       locator: originalLink(page)
     },
+
     {
       name: 'Mục Relacionadas',
       locator: relatedHeading(page)
     },
+
     {
       name: 'Danh sách bài báo liên quan',
       locator: relatedItems(page).first()
     }
+
   ];
 
-  // Kiểm tra các thành phần độc lập cùng lúc
-  // Thay vì chờ lần lượt từng thành phần
   const checks = await Promise.all(
+
     sections.map(async section => ({
+
       name: section.name,
+
       visible: await visible(section.locator)
+
     }))
+
   );
 
   for (const item of checks) {
+
     check(
       item.visible,
       `Không hiển thị ${item.name}`,
       result
     );
+
   }
 
   console.log(
-    `Thành phần hiển thị: ` +
+
+    'Thành phần hiển thị: ' +
+
     `${checks.filter(item => item.visible).length}` +
+
     `/${checks.length}`
+
   );
+
 }
 
 // =====================================================
-// 14. KIỂM TRA DỮ LIỆU CHI TIẾT
+// 15. KIỂM TRA DỮ LIỆU CHI TIẾT
 // =====================================================
 
 async function checkDetailData(
@@ -1010,13 +1357,17 @@ async function checkDetailData(
   content: Locator,
   result: TestResult
 ) {
-  // Lấy dữ liệu một lần để tái sử dụng
+
   const data = await content.innerText();
 
   const lines = data
     .split('\n')
     .map(normalize)
     .filter(Boolean);
+
+  // -----------------------------------------------
+  // Kiểm tra dữ liệu bất thường
+  // -----------------------------------------------
 
   check(
     validText(data),
@@ -1037,7 +1388,7 @@ async function checkDetailData(
 
   check(
     validPublishedDate(publishedDate),
-    `Ngày giờ đăng không hợp lệ: ${publishedDate}`,
+    `Ngày giờ đăng không hợp lệ: ${publishedDate || 'Không tìm thấy ngày đăng'}`,
     result
   );
 
@@ -1052,22 +1403,33 @@ async function checkDetailData(
   let sourceName = '';
 
   if (dateIndex >= 0) {
+
     sourceName = normalize(
+
       lines[dateIndex]
         .replace(DATE_PATTERN, '')
         .replace(/Não seguir|Seguir/gi, '')
+
     );
 
     if (!sourceName && dateIndex > 0) {
+
       const previous = lines[dateIndex - 1];
 
       if (
+
         previous !== article.title &&
+
         !/^(Não seguir|Seguir)$/i.test(previous)
+
       ) {
+
         sourceName = previous;
+
       }
+
     }
+
   }
 
   console.log(
@@ -1076,7 +1438,7 @@ async function checkDetailData(
 
   check(
     validText(sourceName),
-    'Tên nguồn tin không hợp lệ',
+    'Tên nguồn tin không hợp lệ hoặc bị bỏ trống',
     result
   );
 
@@ -1089,15 +1451,25 @@ async function checkDetailData(
   ).allInnerTexts();
 
   const bodyText = paragraphs
+
     .map(normalize)
+
     .filter(text =>
+
       text.length > 0 &&
+
       text !== article.title &&
+
       text !== publishedDate &&
+
       text !== sourceName &&
+
       !/^(Não seguir|Seguir)$/i.test(text) &&
+
       !/^Ligação original:/i.test(text)
+
     )
+
     .join('\n');
 
   check(
@@ -1111,7 +1483,7 @@ async function checkDetailData(
   );
 
   // -----------------------------------------------
-  // Kiểm tra trạng thái theo dõi
+  // Kiểm tra trạng thái theo dõi nguồn tin
   // -----------------------------------------------
 
   const followText = await readText(
@@ -1124,21 +1496,28 @@ async function checkDetailData(
     result
   );
 
-  console.log(`Trạng thái theo dõi: ${followText}`);
+  console.log(
+    `Trạng thái theo dõi: ${followText}`
+  );
 
   // -----------------------------------------------
-  // Kiểm tra hình ảnh
+  // Kiểm tra hình ảnh bài báo
   // -----------------------------------------------
 
   await checkImages(
+
     content.locator('figure img:visible'),
+
     'Ảnh chi tiết bài báo',
+
     result
+
   );
+
 }
 
 // =====================================================
-// 15. KIỂM TRA BÀI BÁO LIÊN QUAN
+// 16. KIỂM TRA BÀI BÁO LIÊN QUAN
 // =====================================================
 
 async function checkRelatedArticles(
@@ -1155,31 +1534,40 @@ async function checkRelatedArticles(
 
   result.relatedCount = total;
 
-  console.log(`Tổng số bài báo liên quan: ${total}`);
+  console.log(
+    `Tổng số bài báo liên quan: ${total}`
+  );
 
   if (!check(
     total > 0,
     'Không có bài báo liên quan',
     result
   )) {
+
     return undefined;
+
   }
 
   const articleIds = new Set<string>();
 
   let selected: Article | undefined;
 
-  // Bài có link hợp lệ để vẫn kiểm tra được điều hướng
-  // kể cả khi dữ liệu khác của bài bị lỗi
   let fallback: Article | undefined;
 
   for (let i = 0; i < total; i++) {
+
     const item = items.nth(i);
+
     const label = `Bài liên quan ${i + 1}`;
+
     const before = result.errors.length;
 
-    // Đọc dữ liệu bài báo
+    // ---------------------------------------------
+    // Kiểm tra dữ liệu bài liên quan
+    // ---------------------------------------------
+
     const text = await readText(item);
+
     const related = await getArticle(item);
 
     check(
@@ -1194,11 +1582,18 @@ async function checkRelatedArticles(
       result
     );
 
+    // ---------------------------------------------
+    // Kiểm tra bài báo trùng lặp
+    // ---------------------------------------------
+
     let unique = false;
 
     if (related) {
+
       unique =
+
         !articleIds.has(related.id) &&
+
         related.id !== article.id;
 
       check(
@@ -1210,27 +1605,40 @@ async function checkRelatedArticles(
       articleIds.add(related.id);
 
       if (!fallback && unique) {
+
         fallback = related;
+
       }
+
     }
 
+    // ---------------------------------------------
     // Kiểm tra ngày giờ đăng
+    // ---------------------------------------------
+
     const publishedDate =
       text.match(DATE_PATTERN)?.[0] || '';
 
     check(
       validPublishedDate(publishedDate),
-      `${label}: Ngày giờ đăng không hợp lệ - ${publishedDate}`,
+      `${label}: Ngày giờ đăng không hợp lệ - ${publishedDate || 'Không có ngày đăng'}`,
       result
     );
 
+    // ---------------------------------------------
     // Kiểm tra thông tin bổ sung
+    // ---------------------------------------------
+
     const metadata = normalize(
+
       (
+
         await item.locator(
           'ul:visible'
         ).allInnerTexts()
+
       ).join(' ')
+
     );
 
     check(
@@ -1239,57 +1647,84 @@ async function checkRelatedArticles(
       result
     );
 
+    // ---------------------------------------------
     // Kiểm tra hình ảnh
+    // ---------------------------------------------
+
     await checkImages(
+
       item.locator('img:visible'),
+
       label,
+
       result
+
     );
 
+    // ---------------------------------------------
     // Tổng kết từng bài liên quan
+    // ---------------------------------------------
+
     const errors = result.errors.length - before;
 
     if (errors === 0) {
+
       result.relatedValid++;
 
       if (!selected && related && unique) {
+
         selected = related;
+
       }
 
     } else {
+
       result.relatedInvalid++;
+
     }
 
     console.log(
+
       `[${errors === 0 ? 'PASS' : 'FAIL'}] ` +
+
       `${label} | ${related?.title || 'Thiếu tiêu đề'} | ` +
+
       `${publishedDate || 'Thiếu ngày đăng'} | ` +
+
       `${errors} lỗi`
+
     );
+
   }
 
   console.log('\n===== TỔNG KẾT BÀI LIÊN QUAN =====');
+
   console.log(`Tổng số bài: ${total}`);
+
   console.log(`Bài hợp lệ: ${result.relatedValid}`);
+
   console.log(`Bài không hợp lệ: ${result.relatedInvalid}`);
 
-  // Ưu tiên bài có đầy đủ dữ liệu
   return selected || fallback;
+
 }
 
 // =====================================================
-// 16. KIỂM TRA ĐƯỜNG DẪN BÀI BÁO GỐC
+// 17. KIỂM TRA ĐƯỜNG DẪN BÀI BÁO GỐC
 // =====================================================
 
 async function checkOriginalArticle(
   page: Page,
   result: TestResult
 ) {
+
   const link = originalLink(page);
 
   const href = await link.getAttribute(
     'href',
-    { timeout: 5000 }
+    {
+      timeout: 5000
+    }
   ).catch(() => '') || '';
 
   if (!check(
@@ -1297,7 +1732,9 @@ async function checkOriginalArticle(
     'Đường dẫn bài báo gốc không hợp lệ',
     result
   )) {
+
     return;
+
   }
 
   const expectedUrl = new URL(
@@ -1315,38 +1752,56 @@ async function checkOriginalArticle(
 
   const responses = new Map<Page, Response>();
 
-  // Lấy HTTP response từ trình duyệt
-  // Không gửi request lần hai nếu không cần thiết
+  // Theo dõi HTTP response của tab mới
   const responseHandler = (response: Response) => {
+
     try {
+
       const request = response.request();
 
       if (
+
         request.resourceType() !== 'document' ||
+
         !request.isNavigationRequest()
+
       ) {
+
         return;
+
       }
 
       const frame = request.frame();
+
       const responsePage = frame.page();
 
       if (
+
         responsePage !== page &&
+
         frame === responsePage.mainFrame()
+
       ) {
+
         responses.set(responsePage, response);
+
       }
 
     } catch {
+
       // Bỏ qua request chưa có frame
+
     }
+
   };
 
   context.on('response', responseHandler);
 
   try {
+
+    // Mở bài báo gốc trong tab mới
     [popup] = await Promise.all([
+
       page.waitForEvent('popup', {
         timeout: 15000
       }),
@@ -1354,11 +1809,14 @@ async function checkOriginalArticle(
       link.click({
         timeout: 15000
       })
+
     ]);
 
     await popup.waitForLoadState(
       'domcontentloaded',
-      { timeout: 30000 }
+      {
+        timeout: 30000
+      }
     );
 
     const actualUrl = popup.url();
@@ -1375,32 +1833,48 @@ async function checkOriginalArticle(
 
     let status = responses.get(popup)?.status();
 
-    // Chỉ gửi request bổ sung nếu không bắt được response
+    // Kiểm tra HTTP nếu chưa bắt được response
     if (
+
       status === undefined &&
+
       /^https?:\/\//.test(actualUrl)
+
     ) {
+
       const response = await page.request.get(
+
         actualUrl,
+
         {
           timeout: 15000,
           failOnStatusCode: false
         }
+
       ).catch(() => null);
 
       status = response?.status();
 
       if (response) {
+
         await response.dispose();
+
       }
+
     }
 
     check(
+
       status !== undefined &&
+
       status >= 200 &&
+
       status < 400,
+
       `Bài báo gốc phản hồi HTTP: ${status ?? 'Không phản hồi'}`,
+
       result
+
     );
 
     console.log(
@@ -1408,6 +1882,7 @@ async function checkOriginalArticle(
     );
 
   } catch (error) {
+
     check(
       false,
       `Không mở được bài báo gốc: ${String(error)}`,
@@ -1415,22 +1890,28 @@ async function checkOriginalArticle(
     );
 
   } finally {
+
     context.off('response', responseHandler);
 
     if (popup && !popup.isClosed()) {
+
       await popup.close().catch(() => {});
+
     }
+
   }
+
 }
 
 // =====================================================
-// 17. TỔNG KẾT KẾT QUẢ KIỂM THỬ
+// 18. TỔNG KẾT KẾT QUẢ KIỂM THỬ
 // =====================================================
 
 function printSummary(
   result: TestResult,
   startTime: number
 ) {
+
   printHeader(
     'TỔNG KẾT KIỂM TRA CHI TIẾT BÀI BÁO'
   );
@@ -1438,10 +1919,15 @@ function printSummary(
   console.log('\n===== KẾT QUẢ TỪNG BƯỚC =====');
 
   for (const step of result.steps) {
+
     console.log(
+
       `[${step.status}] ${step.name} | ` +
+
       `${step.duration.toFixed(2)} giây`
+
     );
+
   }
 
   const passed = result.steps.filter(
@@ -1459,59 +1945,87 @@ function printSummary(
   console.log('\n===== THỐNG KÊ =====');
 
   console.log(`Tổng số bước: ${result.steps.length}`);
+
   console.log(`Bước PASS: ${passed}`);
+
   console.log(`Bước FAIL: ${failed}`);
+
   console.log(`Bước BLOCKED: ${blocked}`);
 
   console.log(`Số lần gửi OTP: ${result.otpCount}`);
+
   console.log(`Số lần đăng nhập: ${result.loginCount}`);
 
   console.log(`Tổng số bài liên quan: ${result.relatedCount}`);
+
   console.log(`Bài hợp lệ: ${result.relatedValid}`);
+
   console.log(`Bài không hợp lệ: ${result.relatedInvalid}`);
 
   console.log(`Tổng số ảnh kiểm tra: ${result.imageCount}`);
+
   console.log(`Số ảnh lỗi: ${result.imageFailed}`);
 
   console.log(`Tổng số lỗi: ${result.errors.length}`);
+
   console.log(`Tổng số cảnh báo: ${result.warnings.length}`);
 
   console.log(
-    `Thời gian chạy: ` +
+
+    'Thời gian chạy: ' +
+
     `${((Date.now() - startTime) / 1000).toFixed(2)} giây`
+
   );
 
   if (result.errors.length > 0) {
+
     console.log('\n===== DANH SÁCH LỖI =====');
 
     result.errors.forEach((error, index) => {
+
       console.error(`${index + 1}. ${error}`);
+
     });
+
   }
 
   if (result.warnings.length > 0) {
+
     console.log('\n===== CẢNH BÁO =====');
 
     result.warnings.forEach((item, index) => {
+
       console.warn(`${index + 1}. ${item}`);
+
     });
+
   }
 
   const success =
+
     result.errors.length === 0 &&
+
     passed === 9 &&
+
     failed === 0 &&
+
     blocked === 0 &&
+
     result.loginCount === 1 &&
+
     result.otpCount === 1;
 
   printHeader(
+
     `TC23 - KẾT QUẢ: ${success ? 'PASS' : 'FAIL'}`
+
   );
+
 }
 
 // =====================================================
-// 18. TEST CASE KIỂM TRA CHI TIẾT BÀI BÁO
+// 19. TEST CASE CHÍNH - TC23
 // =====================================================
 
 test(
@@ -1522,6 +2036,7 @@ test(
     const startTime = Date.now();
 
     const result: TestResult = {
+
       errors: [],
       warnings: [],
       steps: [],
@@ -1532,31 +2047,40 @@ test(
       relatedInvalid: 0,
       imageCount: 0,
       imageFailed: 0
+
     };
 
     monitorWebsite(page, result);
 
     let article!: Article;
+
     let content!: Locator;
 
     let related: Article | undefined;
 
     try {
 
-      // ===============================================
-      // BƯỚC 1: TRUY CẬP HOME
-      // ===============================================
+      // ===========================================
+      // BƯỚC 1 - TRUY CẬP HOME
+      // ===========================================
 
       const homeOK = await runStep(
+
         'Bước 1 - Truy cập Home',
+
         result,
+
         async () => {
+
           const response = await page.goto(
+
             BASE_URL,
+
             {
               waitUntil: 'domcontentloaded',
               timeout: 30000
             }
+
           );
 
           expect(
@@ -1565,65 +2089,96 @@ test(
           ).toBe(true);
 
           await expect(
-            page.locator(ARTICLE_SELECTOR).first()
+            page.locator(ARTICLE_SELECTOR).first(),
+            'Không hiển thị bài báo trên Home'
           ).toBeVisible({
             timeout: 15000
           });
+
+          console.log(
+            '[PASS] Truy cập Home thành công'
+          );
+
         }
+
       );
 
-      // ===============================================
-      // BƯỚC 2: KIỂM TRA YÊU CẦU ĐĂNG NHẬP
-      // ===============================================
+      // ===========================================
+      // BƯỚC 2 - KIỂM TRA YÊU CẦU ĐĂNG NHẬP
+      // ===========================================
 
       const loginRequired = await runStep(
+
         'Bước 2 - Kiểm tra yêu cầu đăng nhập',
+
         result,
+
         async () => {
+
           const initialArticle = await getHomeArticle(page);
 
           await initialArticle.link.click();
 
           await expect(
-            phoneInput(page)
+            phoneInput(page),
+            'Không hiển thị màn hình đăng nhập khi mở bài báo'
           ).toBeVisible({
             timeout: 15000
           });
 
           await expect(
-            sendOTPButton(page)
-          ).toBeVisible();
+            sendOTPButton(page),
+            'Không hiển thị nút Enviar OTP'
+          ).toBeVisible({
+            timeout: 15000
+          });
 
           console.log(
             '[PASS] Hệ thống yêu cầu đăng nhập'
           );
+
         },
+
         homeOK,
+
         'Không truy cập được Home'
+
       );
 
-      // ===============================================
-      // BƯỚC 3: ĐĂNG NHẬP OTP
-      // ===============================================
+      // ===========================================
+      // BƯỚC 3 - ĐĂNG NHẬP OTP
+      // ===========================================
 
       const loginOK = await runStep(
+
         'Bước 3 - Đăng nhập OTP',
+
         result,
+
         async () => {
+
           await loginByOTP(page, result);
+
         },
+
         loginRequired,
+
         'Không mở được màn hình đăng nhập'
+
       );
 
-      // ===============================================
-      // BƯỚC 4: MỞ CHI TIẾT BÀI BÁO
-      // ===============================================
+      // ===========================================
+      // BƯỚC 4 - MỞ CHI TIẾT BÀI BÁO
+      // ===========================================
 
       const detailOK = await runStep(
+
         'Bước 4 - Mở chi tiết bài báo',
+
         result,
+
         async () => {
+
           article = await getHomeArticle(page);
 
           await article.link.click();
@@ -1634,95 +2189,146 @@ test(
             page,
             article
           );
+
         },
+
         loginOK,
-        'Chưa đăng nhập thành công'
+
+        'Chưa xác nhận đăng nhập thành công'
+
       );
 
-      // ===============================================
-      // BƯỚC 5: KIỂM TRA GIAO DIỆN CHI TIẾT
-      // ===============================================
+      // ===========================================
+      // BƯỚC 5 - KIỂM TRA GIAO DIỆN CHI TIẾT
+      // ===========================================
 
       await runStep(
+
         'Bước 5 - Kiểm tra giao diện chi tiết',
+
         result,
+
         async () => {
+
           await checkDetailInterface(
             page,
             content,
             result
           );
+
         },
+
         detailOK,
+
         'Không mở được chi tiết bài báo'
+
       );
 
-      // ===============================================
-      // BƯỚC 6: KIỂM TRA DỮ LIỆU CHI TIẾT
-      // ===============================================
+      // ===========================================
+      // BƯỚC 6 - KIỂM TRA DỮ LIỆU CHI TIẾT
+      // ===========================================
 
       await runStep(
+
         'Bước 6 - Kiểm tra dữ liệu chi tiết',
+
         result,
+
         async () => {
+
           await checkDetailData(
+
             page,
+
             article,
+
             content,
+
             result
+
           );
+
         },
+
         detailOK,
+
         'Không có nội dung chi tiết'
+
       );
 
-      // ===============================================
-      // BƯỚC 7: KIỂM TRA BÀI BÁO LIÊN QUAN
-      // ===============================================
+      // ===========================================
+      // BƯỚC 7 - KIỂM TRA BÀI BÁO LIÊN QUAN
+      // ===========================================
 
       await runStep(
+
         'Bước 7 - Kiểm tra bài báo liên quan',
+
         result,
+
         async () => {
+
           related = await checkRelatedArticles(
+
             page,
+
             article,
+
             result
+
           );
+
         },
+
         detailOK,
+
         'Không mở được chi tiết bài báo'
+
       );
 
-      // ===============================================
-      // BƯỚC 8: KIỂM TRA BÀI BÁO GỐC
-      // ===============================================
+      // ===========================================
+      // BƯỚC 8 - KIỂM TRA BÀI BÁO GỐC
+      // ===========================================
 
       await runStep(
+
         'Bước 8 - Kiểm tra đường dẫn bài báo gốc',
+
         result,
+
         async () => {
+
           await checkOriginalArticle(
             page,
             result
           );
+
         },
+
         detailOK,
+
         'Không mở được chi tiết bài báo'
+
       );
 
-      // ===============================================
-      // BƯỚC 9: MỞ BÀI BÁO LIÊN QUAN
-      // ===============================================
+      // ===========================================
+      // BƯỚC 9 - TRUY CẬP BÀI BÁO LIÊN QUAN
+      // ===========================================
 
       await runStep(
+
         'Bước 9 - Truy cập bài báo liên quan',
+
         result,
+
         async () => {
+
           if (!related) {
+
             throw new Error(
               'Không có bài báo liên quan để truy cập'
             );
+
           }
 
           console.log(
@@ -1732,98 +2338,150 @@ test(
           await related.link.click();
 
           await verifyArticle(page, related);
+
         },
+
         detailOK && related !== undefined,
+
         'Không có bài báo liên quan có thể truy cập'
+
       );
 
     } catch (error) {
+
       check(
+
         false,
+
         `Lỗi thực thi: ${String(error)}`,
+
         result
+
       );
 
     } finally {
 
-      // ===============================================
+      // ===========================================
       // KIỂM TRA ĐIỀU KIỆN HOÀN THÀNH
-      // ===============================================
+      // ===========================================
 
       if (result.errors.length === 0) {
+
         check(
+
           result.loginCount === 1 &&
+
           result.otpCount === 1,
+
           'Số lần đăng nhập hoặc gửi OTP không đúng',
+
           result
+
         );
 
         check(
+
           result.steps.length === 9 &&
+
           result.steps.every(
             step => step.status === 'PASS'
           ),
+
           'Chưa hoàn thành đầy đủ 9 bước kiểm thử',
+
           result
+
         );
+
       }
 
-      // ===============================================
+      // ===========================================
       // CHỤP ẢNH KHI CÓ LỖI
-      // ===============================================
+      // ===========================================
 
       if (result.errors.length > 0) {
+
         try {
+
           const screenshot = await page.screenshot({
+
             fullPage: true,
+
             timeout: 5000,
+
             mask: [
+
               phoneInput(page),
+
               otpInputs(page)
+
             ]
+
           });
 
           await testInfo.attach(
+
             'Ảnh màn hình khi xảy ra lỗi',
+
             {
               body: screenshot,
               contentType: 'image/png'
             }
+
           );
 
         } catch {
+
           warning(
+
             'Không thể chụp ảnh màn hình lỗi',
+
             result
+
           );
+
         }
+
       }
 
-      // ===============================================
+      // ===========================================
       // LƯU KẾT QUẢ VÀO REPORT
-      // ===============================================
+      // ===========================================
 
       await testInfo.attach(
+
         'Kết quả kiểm tra chi tiết bài báo',
+
         {
+
           body: JSON.stringify(result, null, 2),
+
           contentType: 'application/json'
+
         }
+
       );
 
       printSummary(result, startTime);
+
     }
 
-    // ===============================================
+    // =============================================
     // ĐÁNH GIÁ KẾT QUẢ CUỐI CÙNG
-    // ===============================================
+    // =============================================
 
     expect(
+
       result.errors,
+
       `Phát hiện ${result.errors.length} lỗi:\n` +
+
       result.errors.join('\n')
+
     ).toHaveLength(0);
+
   }
+
 );
 
 // =====================================================

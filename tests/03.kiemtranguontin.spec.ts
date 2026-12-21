@@ -1,5 +1,14 @@
-import { test, expect, type Page, type Locator } from '@playwright/test';
-import { sources, type SourceConfig } from '../data/sources';
+import {
+  test,
+  expect,
+  type Page,
+  type Locator
+} from '@playwright/test';
+
+import {
+  sources,
+  type SourceConfig
+} from '../data/sources';
 
 // =====================================================
 // 1. CẤU HÌNH CHUNG
@@ -32,6 +41,7 @@ type ArticleData = {
   lines: string[];
   href: string;
   key: string;
+
   images: {
     src: string;
     loaded: boolean;
@@ -49,6 +59,7 @@ type TestResult = {
   technicalErrors: string[];
   warnings: string[];
   groups: GroupResult[];
+
   totalArticles: number;
   validArticles: number;
   oldArticles: number;
@@ -72,6 +83,7 @@ function printHeader(title: string) {
   console.log('========================================');
 }
 
+// Ghi nhận lỗi, không ghi trùng nguyên nhân
 function check(
   condition: boolean,
   message: string,
@@ -79,22 +91,26 @@ function check(
 ) {
   if (!condition && !result.errors.includes(message)) {
     result.errors.push(message);
+
     console.error(`[FAIL] ${message}`);
   }
 
   return condition;
 }
 
+// Ghi nhận cảnh báo
 function warning(
   message: string,
   result: TestResult
 ) {
   if (!result.warnings.includes(message)) {
     result.warnings.push(message);
+
     console.warn(`[WARNING] ${message}`);
   }
 }
 
+// Tổng số lỗi
 function totalErrors(result: TestResult) {
   return (
     result.errors.length +
@@ -102,6 +118,7 @@ function totalErrors(result: TestResult) {
   );
 }
 
+// Chờ phần tử hiển thị
 async function waitVisible(
   locator: Locator,
   timeout = 5000
@@ -114,6 +131,7 @@ async function waitVisible(
     .catch(() => false);
 }
 
+// Kiểm tra URL hợp lệ
 function isValidUrl(value: string) {
   if (!value.trim() || value.startsWith('#')) {
     return false;
@@ -128,6 +146,7 @@ function isValidUrl(value: string) {
   }
 }
 
+// Tạo khóa để kiểm tra bài viết trùng lặp
 function getArticleKey(
   href: string,
   title: string,
@@ -194,6 +213,7 @@ async function runGroup(
   console.log(`[${status}] ${name}: ${errors} lỗi`);
 }
 
+// Ghi nhận nhóm không thể kiểm tra
 function blocked(
   name: string,
   reason: string,
@@ -216,6 +236,7 @@ function monitorWebsite(
   page: Page,
   result: TestResult
 ) {
+  // Lỗi JavaScript
   page.on('pageerror', error => {
     warning(
       `JavaScript: ${error.message}`,
@@ -223,6 +244,7 @@ function monitorWebsite(
     );
   });
 
+  // Request thất bại
   page.on('requestfailed', request => {
     const errorText =
       request.failure()?.errorText ?? '';
@@ -238,6 +260,7 @@ function monitorWebsite(
     );
   });
 
+  // API trả về HTTP lỗi
   page.on('response', response => {
     const status = response.status();
 
@@ -288,7 +311,6 @@ async function clickNavigation(
 
   const response = await responsePromise;
 
-  // Dừng ngay nếu website trả về HTTP lỗi
   if (response && response.status() >= 400) {
     throw new Error(
       `HTTP ${response.status()}: ${response.url()}`
@@ -306,7 +328,9 @@ async function clickNavigation(
   }
 
   if (page.url().startsWith('chrome-error://')) {
-    throw new Error('Trình duyệt không tải được trang');
+    throw new Error(
+      'Trình duyệt không tải được trang'
+    );
   }
 
   console.log(`HTTP status: ${response.status()}`);
@@ -381,6 +405,7 @@ async function openSource(
       ).toHaveURL(/\/source\//);
 
       console.log(`[PASS] Truy cập ${config.name}`);
+
       console.log(`URL: ${page.url()}`);
 
       return;
@@ -443,7 +468,6 @@ async function checkInterface(
 
 // =====================================================
 // 9. LẤY DỮ LIỆU BÀI VIẾT
-// Dùng chung dữ liệu cho các bước kiểm tra
 // =====================================================
 
 async function getArticles(
@@ -559,6 +583,7 @@ async function getArticles(
               clearTimeout(timer);
 
               img.removeEventListener('load', finish);
+
               img.removeEventListener('error', finish);
 
               resolve();
@@ -567,6 +592,7 @@ async function getArticles(
             const timer = setTimeout(finish, 3000);
 
             img.addEventListener('load', finish);
+
             img.addEventListener('error', finish);
           });
         });
@@ -596,11 +622,13 @@ async function getArticles(
       text: info.text,
       lines: info.lines,
       href,
+
       key: getArticleKey(
         href,
         title,
         page.url()
       ),
+
       images
     });
   }
@@ -629,15 +657,18 @@ function checkArticles(
     const article = articles[i];
 
     const label =
-      `Trang ${pageNumber} - Bài ${i + 1}`;
+      `Nguồn tin ${config.name} - Trang ${pageNumber} - ` +
+      `Bài ${i + 1} "${article.title}"`;
 
     const before = totalErrors(result);
 
     console.log(`\n--- BÀI VIẾT ${i + 1} ---`);
+
     console.log(`Tiêu đề: ${article.title}`);
+
     console.log(`URL: ${article.href}`);
 
-    // Tiêu đề và nội dung
+    // Kiểm tra tiêu đề và nội dung
     check(
       article.title !== '' &&
       article.text.trim() !== '',
@@ -645,13 +676,18 @@ function checkArticles(
       result
     );
 
+    // Xác định chính xác dòng chứa dữ liệu lỗi
+    const invalidLines = article.lines.filter(
+      line => INVALID_DATA.test(line)
+    );
+
     check(
       !INVALID_DATA.test(article.text),
-      `${label}: Chứa null, undefined hoặc NaN`,
+      `${label}: Dòng dữ liệu lỗi: ${invalidLines.join(' | ')}`,
       result
     );
 
-    // Chuyên mục
+    // Kiểm tra chuyên mục
     if (config.checkCategory) {
       const category = article.lines.find(
         line =>
@@ -674,7 +710,7 @@ function checkArticles(
       );
     }
 
-    // Tên nguồn tin
+    // Kiểm tra tên nguồn tin
     if (config.checkSourceName) {
       check(
         normalize(article.text)
@@ -682,12 +718,13 @@ function checkArticles(
           .includes(
             normalize(config.name).toLowerCase()
           ),
+
         `${label}: Sai hoặc thiếu nguồn tin ${config.name}`,
         result
       );
     }
 
-    // URL bài viết
+    // Kiểm tra URL bài viết
     if (config.checkArticleLink) {
       check(
         isValidUrl(article.href),
@@ -696,7 +733,7 @@ function checkArticles(
       );
     }
 
-    // Hình ảnh bài viết
+    // Kiểm tra hình ảnh bài viết
     if (config.checkImage) {
       check(
         article.images.length > 0,
@@ -713,7 +750,7 @@ function checkArticles(
       }
     }
 
-    // Trùng bài viết trong cùng trang
+    // Kiểm tra bài viết bị trùng trong cùng trang
     if (keys.has(article.key)) {
       result.duplicateArticles++;
 
@@ -738,14 +775,16 @@ function checkArticles(
   }
 
   console.log('\n===== TỔNG KẾT BÀI VIẾT =====');
+
   console.log(`Tổng bài viết: ${articles.length}`);
+
   console.log(`Bài viết PASS: ${passedArticles}`);
+
   console.log(`Bài viết FAIL: ${failedArticles}`);
 }
 
 // =====================================================
-// 11. CHUYỂN ĐỔI THỜI GIAN ĐĂNG
-// Hỗ trợ ngày giờ đầy đủ và thời gian tương đối
+// 11. CHUYỂN ĐỔI THỜI GIAN ĐĂNG BÀI
 // =====================================================
 
 function parsePublishedDate(
@@ -789,8 +828,10 @@ function parsePublishedDate(
     // Mozambique sử dụng múi giờ UTC+2
     return {
       text: match[0],
+
       timestamp:
         calendar.getTime() - 2 * 60 * 60 * 1000,
+
       approximate: false
     };
   }
@@ -805,36 +846,44 @@ function parsePublishedDate(
 
     let milliseconds = 0;
 
+    // Giây
     if (unit.startsWith('segundo')) {
       milliseconds = value * 1000;
 
+    // Phút
     } else if (unit.startsWith('minuto')) {
       milliseconds = value * 60 * 1000;
 
+    // Giờ
     } else if (unit.startsWith('hora')) {
       milliseconds = value * 60 * 60 * 1000;
 
+    // Ngày
     } else if (unit.startsWith('dia')) {
       milliseconds = value * DAY_MS;
 
+    // Tuần
     } else if (unit.startsWith('semana')) {
       milliseconds = value * 7 * DAY_MS;
 
+    // Tháng
     } else if (/^(m[eê]s|meses)$/.test(unit)) {
       milliseconds = value * 30 * DAY_MS;
 
+    // Năm
     } else if (unit.startsWith('ano')) {
       milliseconds = value * 365 * DAY_MS;
     }
 
     return {
       text: relative[0],
+
       timestamp: currentTime - milliseconds,
+
       approximate: true
     };
   }
 
-  // Không nhận diện được định dạng
   return null;
 }
 
@@ -864,6 +913,9 @@ function checkArticleDates(
   const invalidList: string[] = [];
   const futureList: string[] = [];
 
+  const sourceLabel =
+    `Nguồn tin ${config.name} - Trang ${pageNumber}`;
+
   for (let i = 0; i < articles.length; i++) {
     const article = articles[i];
 
@@ -872,18 +924,29 @@ function checkArticleDates(
       currentTime
     );
 
+    // -----------------------------------------------
+    // KHÔNG ĐỌC ĐƯỢC THỜI GIAN ĐĂNG
+    // -----------------------------------------------
+
     if (!published) {
       invalid++;
+
       result.invalidDates++;
 
-      invalidList.push(
-        `Bài ${i + 1}: ${article.title}`
-      );
+      const actualDate =
+        article.text.match(DATE_PATTERN)?.[0] ??
+        article.text.match(
+          /\b(?:null|undefined|NaN)\s+\S+\s+atr[aá]s/i
+        )?.[0] ??
+        'Thiếu hoặc sai định dạng ngày giờ.';
 
-      // In dữ liệu gốc để xác định định dạng thực tế
-      console.error(
-        `[FAIL] Không đọc được ngày đăng: ${article.title}`
-      );
+      const detail =
+        `Bài ${i + 1} "${article.title}": ` +
+        `Không đọc được thời gian đăng. ${actualDate}`;
+
+      invalidList.push(detail);
+
+      console.error(`[FAIL] ${sourceLabel}: ${detail}`);
 
       console.log(
         'Dữ liệu gốc:',
@@ -898,46 +961,78 @@ function checkArticleDates(
     const ageDays =
       (currentTime - published.timestamp) / DAY_MS;
 
+    console.log(`\n--- BÀI VIẾT ${i + 1} ---`);
+
+    console.log(`Tiêu đề: ${article.title}`);
+
+    console.log(`Thời gian đăng: ${published.text}`);
+
     console.log(
-      `${article.title} | ${published.text} | ${
-        published.approximate ? 'Khoảng ' : ''
-      }${ageDays.toFixed(2)} ngày`
+      `Số ngày: ${published.approximate ? 'Khoảng ' : ''}` +
+      `${ageDays.toFixed(2)} ngày`
     );
 
-    // Ngày đăng trong tương lai
+    console.log(
+      `Giới hạn cho phép: ${config.maxDays} ngày`
+    );
+
+    // -----------------------------------------------
+    // NGÀY ĐĂNG TRONG TƯƠNG LAI
+    // -----------------------------------------------
+
     if (ageDays < 0) {
       future++;
+
       result.futureDates++;
 
-      futureList.push(
-        `${article.title} - ${published.text}`
-      );
+      const detail =
+        `Bài ${i + 1} "${article.title}": ` +
+        `Thời gian đăng ${published.text} nằm trong tương lai.`;
 
-    // Bài viết quá hạn
+      futureList.push(detail);
+
+      console.error(`[FAIL] ${sourceLabel}: ${detail}`);
+
+    // -----------------------------------------------
+    // BÀI VIẾT QUÁ SỐ NGÀY CHO PHÉP
+    // -----------------------------------------------
+
     } else if (ageDays > config.maxDays) {
       old++;
+
       result.oldArticles++;
 
-      overdue.push(
-        `${article.title} - ${ageDays.toFixed(2)} ngày`
-      );
+      const detail =
+        `Bài ${i + 1} "${article.title}": ` +
+        `Đã đăng ${published.approximate ? 'khoảng ' : ''}` +
+        `${Number(ageDays.toFixed(2))} ngày ` +
+        `(${published.text}), ` +
+        `vượt giới hạn ${config.maxDays} ngày.`;
 
-      console.error(
-        `[FAIL] Bài viết quá ${config.maxDays} ngày`
-      );
+      overdue.push(detail);
+
+      console.error(`[FAIL] ${sourceLabel}: ${detail}`);
+
+    // -----------------------------------------------
+    // THỜI GIAN ĐĂNG HỢP LỆ
+    // -----------------------------------------------
 
     } else {
       valid++;
+
       result.validArticles++;
 
       console.log('[PASS] Thời gian đăng hợp lệ');
 
+      // Cảnh báo khi nằm đúng ngưỡng cho phép
       if (
         published.approximate &&
         ageDays === config.maxDays
       ) {
         warning(
-          `Trang ${pageNumber}: Bài "${article.title}" nằm sát ngưỡng ${config.maxDays} ngày, thời gian hiển thị chỉ mang tính tương đối`,
+          `Trang ${pageNumber}: Bài "${article.title}" ` +
+          `nằm sát ngưỡng ${config.maxDays} ngày, ` +
+          `thời gian hiển thị chỉ mang tính tương đối`,
           result
         );
       }
@@ -947,38 +1042,55 @@ function checkArticleDates(
   // Gộp lỗi theo từng nhóm
   check(
     invalidList.length === 0,
-    `Trang ${pageNumber}: Có ${invalidList.length} bài không đọc được ngày đăng:\n${invalidList.join('\n')}`,
+
+    `${sourceLabel}: Có ${invalidList.length} bài ` +
+    `không đọc được ngày đăng:\n${invalidList.join('\n')}`,
+
     result
   );
 
   check(
     overdue.length === 0,
-    `Trang ${pageNumber}: Có ${overdue.length} bài quá ${config.maxDays} ngày:\n${overdue.join('\n')}`,
+
+    `${sourceLabel}: Có ${overdue.length} bài ` +
+    `quá ${config.maxDays} ngày:\n${overdue.join('\n')}`,
+
     result
   );
 
   check(
     futureList.length === 0,
-    `Trang ${pageNumber}: Có ${futureList.length} bài đăng trong tương lai:\n${futureList.join('\n')}`,
+
+    `${sourceLabel}: Có ${futureList.length} bài ` +
+    `đăng trong tương lai:\n${futureList.join('\n')}`,
+
     result
   );
 
-  // Kiểm tra thứ tự ngày đăng nếu cấu hình yêu cầu
+  // Kiểm tra thứ tự ngày đăng
   if (config.checkDateOrder) {
     for (let i = 1; i < timestamps.length; i++) {
       check(
         timestamps[i] <= timestamps[i - 1],
-        `Trang ${pageNumber}: Sai thứ tự ngày đăng tại vị trí ${i + 1}`,
+
+        `Trang ${pageNumber}: Sai thứ tự ngày đăng ` +
+        `tại vị trí ${i + 1}`,
+
         result
       );
     }
   }
 
   console.log('\n===== THỐNG KÊ THỜI GIAN =====');
+
   console.log(`Tổng bài viết: ${articles.length}`);
+
   console.log(`Bài trong hạn: ${valid}`);
+
   console.log(`Bài quá hạn: ${old}`);
+
   console.log(`Ngày không hợp lệ: ${invalid}`);
+
   console.log(`Ngày tương lai: ${future}`);
 }
 
@@ -1009,48 +1121,146 @@ function checkFootball(
     const date = lines[i - 2] ?? '';
     const team1 = lines[i - 1] ?? '';
     const team2 = lines[i + 1] ?? '';
+
     const score1 = lines[i + 2] ?? '';
     const separator = lines[i + 3] ?? '';
     const score2 = lines[i + 4] ?? '';
 
     const matchLabel =
-      `${label} - Trận ${totalMatches}`;
+      `${label} - Trận ${totalMatches} (${team1} VS ${team2})`;
 
-    // Giờ thi đấu
+    const before = totalErrors(result);
+
+    console.log(`\n--- TRẬN ĐẤU ${totalMatches} ---`);
+
+    console.log(`Ngày: ${date}`);
+
+    console.log(`Giờ: ${time}`);
+
+    console.log(`Đội 1: ${team1}`);
+
+    console.log(`Đội 2: ${team2}`);
+
+    // Kiểm tra giờ thi đấu
     check(
       /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time),
-      `${matchLabel}: Giờ thi đấu không hợp lệ`,
+
+      `${matchLabel}: Giờ thi đấu không hợp lệ. ` +
+      `Giá trị thực tế: ${time || '(trống)'}`,
+
       result
     );
 
-    // Ngày thi đấu
+    // Kiểm tra ngày thi đấu
     check(
       /^(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])$/.test(date),
-      `${matchLabel}: Ngày thi đấu không hợp lệ`,
+
+      `${matchLabel}: Ngày thi đấu không hợp lệ. ` +
+      `Giá trị thực tế: ${date || '(trống)'}`,
+
       result
     );
 
-    // Tên hai đội bóng
+    // Kiểm tra tên hai đội bóng
     check(
       team1 !== '' &&
       team2 !== '' &&
       team1 !== team2,
+
       `${matchLabel}: Tên đội bóng không hợp lệ`,
+
       result
     );
 
-    // Tỷ số
-    check(
+    // Kiểm tra tỷ số
+    const validScore =
       /^\d+$/.test(score1) &&
       /^\d+$/.test(score2) &&
-      separator === '-',
-      `${matchLabel}: Tỷ số không hợp lệ`,
-      result
-    );
+      separator === '-';
+
+    if (!validScore) {
+      const parts = lines.slice(i + 2, i + 5);
+
+      const nextMatch = parts.findIndex(
+        line => /^\d{1,2}:\d{2}$/.test(line)
+      );
+
+      if (nextMatch >= 0) {
+        parts.splice(nextMatch);
+      }
+
+      let reason = '';
+
+      // Không hiển thị tỷ số
+      if (
+        parts.length === 0 ||
+        parts.join('') === '-'
+      ) {
+        reason = 'Không hiển thị tỷ số';
+
+      // Sai dấu phân cách
+      } else if (!parts.includes('-')) {
+        reason =
+          `Tỷ số thiếu dấu phân cách hoặc sai định dạng: ` +
+          `${parts.join(' ')}`;
+
+      } else {
+        const values =
+          parts[0] === '-'
+            ? ['', parts[1]]
+            : [parts[0], parts[2]];
+
+        const teams = [team1, team2];
+
+        const scoreErrors: string[] = [];
+
+        for (let k = 0; k < teams.length; k++) {
+          const value = values[k];
+
+          const team = teams[k];
+
+          if (!value) {
+            scoreErrors.push(
+              `Thiếu tỷ số đội ${team}`
+            );
+
+          } else if (!/^\d+$/.test(value)) {
+            scoreErrors.push(
+              `Tỷ số đội ${team} đang hiển thị ${value}`
+            );
+          }
+        }
+
+        reason =
+          scoreErrors.join('; ') ||
+          `Tỷ số sai định dạng: ${parts.join(' ')}`;
+      }
+
+      check(
+        false,
+        `${matchLabel}: ${reason}`,
+        result
+      );
+
+    } else {
+      console.log(
+        `[PASS] Tỷ số đội ${team1}: ${score1}`
+      );
+
+      console.log(
+        `[PASS] Tỷ số đội ${team2}: ${score2}`
+      );
+    }
 
     console.log(
       `${time} ${date} | ${team1} ${score1} - ${score2} ${team2}`
     );
+
+    if (totalErrors(result) === before) {
+      console.log('[PASS] Dữ liệu trận đấu hợp lệ');
+    } else {
+      console.log('[FAIL] Dữ liệu trận đấu không hợp lệ');
+    }
   }
 
   check(
@@ -1071,14 +1281,20 @@ function checkWeather(
   label: string,
   result: TestResult
 ) {
+  console.log('\n--- KIỂM TRA CHI TIẾT THỜI TIẾT ---');
+
   const temperature = data.match(
     /(-?\d+(?:[.,]\d+)?)\s*°/
   );
 
+  // Không tìm thấy nhiệt độ
   if (!temperature) {
     check(
       false,
-      `${label}: Thiếu nhiệt độ hợp lệ`,
+
+      `${label}: Không tìm thấy nhiệt độ ` +
+      `có định dạng số kèm dấu °`,
+
       result
     );
 
@@ -1091,27 +1307,59 @@ function checkWeather(
     temperature[1].replace(',', '.')
   );
 
-  check(
+  // Kiểm tra nhiệt độ hợp lệ
+  const validTemperature =
     Number.isFinite(value) &&
     value >= -50 &&
-    value <= 60,
-    `${label}: Nhiệt độ bất thường ${value}`,
+    value <= 60;
+
+  check(
+    validTemperature,
+
+    `${label}: Nhiệt độ bất thường ${value}°C. ` +
+    `Khoảng nhiệt độ cho phép từ -50°C đến 60°C`,
+
     result
   );
 
+  if (validTemperature) {
+    console.log(`[PASS] Nhiệt độ: ${value}°C`);
+  }
+
+  // Kiểm tra thông tin ngày tháng
+  const validDate =
+    /janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro/i.test(data);
+
   check(
-    /janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro/i.test(data),
+    validDate,
+
     `${label}: Thiếu thông tin ngày tháng`,
+
     result
   );
 
+  if (validDate) {
+    console.log('[PASS] Hiển thị thông tin ngày tháng');
+  }
+
+  // Kiểm tra múi giờ
+  const validTimezone =
+    data.includes('Africa/Maputo');
+
   check(
-    data.includes('Africa/Maputo'),
-    `${label}: Sai hoặc thiếu múi giờ`,
+    validTimezone,
+
+    `${label}: Không hiển thị Africa/Maputo`,
+
     result
   );
+
+  if (validTimezone) {
+    console.log('[PASS] Hiển thị Africa/Maputo');
+  }
 
   console.log(`Nhiệt độ: ${value}°C`);
+
   console.log(data);
 }
 
@@ -1163,10 +1411,34 @@ function checkCurrency(
       /Venda\s*:?\s*(-?\d+(?:[.,]\d+)?)/i
     );
 
+    console.log(`\n--- TIỀN TỆ: ${code} ---`);
+
+    console.log(`Giá mua: ${buy?.[1] ?? 'Không có'}`);
+
+    console.log(`Giá bán: ${sell?.[1] ?? 'Không có'}`);
+
+    // Kiểm tra thiếu giá mua hoặc giá bán
     if (!buy || !sell) {
+      const reasons: string[] = [];
+
+      if (!buy) {
+        reasons.push(
+          'Thiếu hoặc sai giá mua (Compra)'
+        );
+      }
+
+      if (!sell) {
+        reasons.push(
+          'Thiếu hoặc sai giá bán (Venda)'
+        );
+      }
+
       check(
         false,
-        `${label} - ${code}: Thiếu tỷ giá mua hoặc bán`,
+
+        `${label} - ${code}: ${reasons.join('; ')}. ` +
+        `Dữ liệu: ${text || '(trống)'}`,
+
         result
       );
 
@@ -1182,31 +1454,44 @@ function checkCurrency(
     );
 
     // Tỷ giá phải là số dương
-    check(
+    const validValue =
       Number.isFinite(buyValue) &&
       buyValue > 0 &&
       Number.isFinite(sellValue) &&
-      sellValue > 0,
-      `${label} - ${code}: Tỷ giá không hợp lệ`,
+      sellValue > 0;
+
+    check(
+      validValue,
+
+      `${label} - ${code}: Tỷ giá phải lớn hơn 0. ` +
+      `Mua: ${buyValue}, bán: ${sellValue}`,
+
       result
     );
 
     // Giá mua không lớn hơn giá bán
     check(
       buyValue <= sellValue,
-      `${label} - ${code}: Giá mua lớn hơn giá bán`,
+
+      `${label} - ${code}: Giá mua ${buyValue} ` +
+      `lớn hơn giá bán ${sellValue}`,
+
       result
     );
 
     const value = `${buyValue}|${sellValue}`;
 
+    // Kiểm tra dữ liệu tỷ giá trùng
     if (currencies.has(code)) {
       repeated++;
 
-      // Mã tiền tệ lặp nhưng giá trị khác nhau
       check(
         currencies.get(code) === value,
-        `${label} - ${code}: Tỷ giá không đồng nhất`,
+
+        `${label} - ${code}: Tỷ giá không đồng nhất. ` +
+        `Giá trước: ${currencies.get(code)}, ` +
+        `giá hiện tại: ${value}`,
+
         result
       );
 
@@ -1216,6 +1501,15 @@ function checkCurrency(
       console.log(
         `${code} | Mua: ${buyValue} | Bán: ${sellValue}`
       );
+
+      if (
+        validValue &&
+        buyValue <= sellValue
+      ) {
+        console.log(
+          `[PASS] Dữ liệu tỷ giá ${code} hợp lệ`
+        );
+      }
     }
   }
 
@@ -1234,7 +1528,9 @@ function checkCurrency(
   }
 
   console.log(`Tổng lượt hiển thị: ${total}`);
+
   console.log(`Số loại tiền tệ: ${currencies.size}`);
+
   console.log(`Số lượt lặp: ${repeated}`);
 }
 
@@ -1258,28 +1554,40 @@ async function checkWidgets(
     'Taxa de câmbio'
   ];
 
+  const widgetNames: Record<string, string> = {
+    'Futebol': 'Bóng đá (Futebol)',
+    'Tempo': 'Thời tiết (Tempo)',
+    'Taxa de câmbio': 'Tỷ giá (Taxa de câmbio)'
+  };
+
   for (const name of widgets) {
     const label =
-      `Trang ${pageNumber} - ${name}`;
+      `Nguồn tin ${config.name} - ` +
+      `Trang ${pageNumber} - ${widgetNames[name]}`;
 
     await runGroup(label, result, async () => {
-      // Sử dụng cách tìm dữ liệu tương tự file 02
+
+      // Tìm tiện ích có dữ liệu số hoặc dữ liệu lỗi
       const section = page.locator('div')
         .filter({
           hasText: name
         })
         .filter({
-          hasText: /\d/
+          hasText: /\d|\b(?:null|undefined|NaN)\b/i
         })
         .last();
 
       const visible =
         await waitVisible(section, 5000);
 
+      // Không tìm thấy tiện ích
       if (!visible) {
         check(
           false,
-          `${label}: Thiếu tiện ích hoặc dữ liệu`,
+
+          `${label}: Không tìm thấy tiện ích ` +
+          `hoặc dữ liệu hiển thị`,
+
           result
         );
 
@@ -1288,6 +1596,11 @@ async function checkWidgets(
 
       const data = await section.innerText();
 
+      console.log('\n--- DỮ LIỆU THỰC TẾ ---');
+
+      console.log(data);
+
+      // Kiểm tra dữ liệu rỗng
       if (data.replace(name, '').trim() === '') {
         check(
           false,
@@ -1298,26 +1611,186 @@ async function checkWidgets(
         return;
       }
 
+      // ===============================================
+      // PHÂN TÍCH CHI TIẾT NULL, UNDEFINED, NaN
+      // ===============================================
+
       if (INVALID_DATA.test(data)) {
+        const lines = data
+          .split('\n')
+          .map(line => line.trim())
+          .filter(Boolean);
+
+        const details = new Set<string>();
+
+        let code = '';
+
+        lines.forEach((line, i) => {
+
+          // Ghi nhận mã tiền tệ hiện tại
+          if (/^[A-Z]{3}$/.test(line)) {
+            code = line;
+          }
+
+          if (!INVALID_DATA.test(line)) {
+            return;
+          }
+
+          const token =
+            line.match(INVALID_DATA)?.[0] ?? line;
+
+          // -------------------------------------------
+          // 16.1. LỖI THỜI TIẾT
+          // -------------------------------------------
+
+          if (
+            name === 'Tempo' &&
+            /\b(null|undefined|NaN)\s*°/i.test(line)
+          ) {
+            const invalidTemperature = line.match(
+              /\b(null|undefined|NaN)\s*°/i
+            );
+
+            const actualValue =
+              invalidTemperature?.[1] ?? token;
+
+            details.add(
+              `Nhiệt độ đang hiển thị ${actualValue}`
+            );
+
+            console.log(
+              `Giá trị thực tế: ${actualValue}°`
+            );
+
+            console.log(
+              'Kết quả mong muốn: Hiển thị nhiệt độ hợp lệ'
+            );
+
+          // -------------------------------------------
+          // 16.2. LỖI TỶ GIÁ
+          // -------------------------------------------
+
+          } else if (name === 'Taxa de câmbio') {
+            const row =
+              /Compra|Venda/i.test(line)
+                ? line
+                : `${lines[i - 1] ?? ''} ${line}`;
+
+            const fields = [
+              ...row.matchAll(
+                /(Compra|Venda)\s*:?\s*(null|undefined|NaN)\b/gi
+              )
+            ];
+
+            if (fields.length === 0) {
+              details.add(
+                `${code || 'Không xác định mã tiền tệ'}: ${line}`
+              );
+            }
+
+            for (const field of fields) {
+              const fieldName =
+                field[1].toLowerCase() === 'compra'
+                  ? 'mua'
+                  : 'bán';
+
+              details.add(
+                `${code || 'Không xác định mã tiền tệ'}: ` +
+                `Giá ${fieldName} đang hiển thị ${field[2]}`
+              );
+            }
+
+          // -------------------------------------------
+          // 16.3. LỖI BÓNG ĐÁ
+          // -------------------------------------------
+
+          } else if (name === 'Futebol') {
+            const vs = lines
+              .slice(0, i)
+              .map(item => item.toUpperCase())
+              .lastIndexOf('VS');
+
+            if (
+              vs > 0 &&
+              (
+                i === vs + 2 ||
+                i === vs + 4
+              ) &&
+              lines[vs + 3] === '-'
+            ) {
+              const team1 = lines[vs - 1];
+
+              const team2 = lines[vs + 1];
+
+              const errorTeam =
+                i === vs + 2
+                  ? team1
+                  : team2;
+
+              details.add(
+                `Trận ${team1} VS ${team2}: ` +
+                `Tỷ số đội ${errorTeam} ` +
+                `đang hiển thị ${token}`
+              );
+
+            } else {
+              details.add(
+                `Dòng ${i + 1}: ${line}`
+              );
+            }
+
+          // -------------------------------------------
+          // 16.4. CÁC DỮ LIỆU LỖI KHÁC
+          // -------------------------------------------
+
+          } else {
+            details.add(
+              `Dòng ${i + 1}: ${line}`
+            );
+          }
+        });
+
+        // Gộp các nguyên nhân, không ghi trùng
         check(
           false,
-          `${label}: Chứa null, undefined hoặc NaN`,
+
+          `${label}: ` +
+          `${[...details].join('; ') || normalize(data)}`,
+
           result
         );
 
         console.log(`Dữ liệu thực tế: ${data}`);
 
+        // Giữ nguyên cơ chế dừng kiểm tra tiện ích
+        // khi đã phát hiện null, undefined hoặc NaN
         return;
       }
 
+      // ===============================================
+      // KIỂM TRA DỮ LIỆU CHI TIẾT TỪNG TIỆN ÍCH
+      // ===============================================
+
       if (name === 'Futebol') {
-        checkFootball(data, label, result);
+        checkFootball(
+          data,
+          label,
+          result
+        );
 
       } else if (name === 'Tempo') {
-        checkWeather(data, label, result);
+        checkWeather(
+          data,
+          label,
+          result
+        );
 
       } else {
-        checkCurrency(data, label, result);
+        checkCurrency(
+          data,
+          label,
+          result
+        );
       }
     });
   }
@@ -1338,10 +1811,11 @@ async function checkSourcePage(
     `${config.name} - KIỂM TRA TRANG ${pageNumber}`
   );
 
-  // Bước 1: Giao diện
+  // Bước 1: Kiểm tra giao diện
   await runGroup(
     `Trang ${pageNumber} - Giao diện`,
     result,
+
     async () => {
       await checkInterface(
         page,
@@ -1358,6 +1832,7 @@ async function checkSourcePage(
   await runGroup(
     `Trang ${pageNumber} - Danh sách bài viết`,
     result,
+
     async () => {
       articles = await getArticles(
         page,
@@ -1368,11 +1843,12 @@ async function checkSourcePage(
     }
   );
 
-  // Bước 3: Kiểm tra dữ liệu
+  // Bước 3: Kiểm tra dữ liệu bài viết
   if (articles.length > 0) {
     await runGroup(
       `Trang ${pageNumber} - Dữ liệu bài viết`,
       result,
+
       () => {
         checkArticles(
           articles,
@@ -1383,11 +1859,12 @@ async function checkSourcePage(
       }
     );
 
-    // Bước 4: Kiểm tra thời gian đăng
+    // Bước 4: Kiểm tra thời gian đăng bài
     if (config.checkDate) {
       await runGroup(
         `Trang ${pageNumber} - Thời gian đăng`,
         result,
+
         () => {
           checkArticleDates(
             articles,
@@ -1447,6 +1924,7 @@ function getPreviousButton(page: Page) {
   }).first();
 }
 
+// Kiểm tra nút có thể thao tác hay không
 async function isButtonAvailable(
   button: Locator
 ) {
@@ -1489,11 +1967,13 @@ async function checkPagination(
   result: TestResult
 ) {
   const nextButton = getNextButton(page);
+
   const previousButton = getPreviousButton(page);
 
   const allKeys = new Set<string>();
 
   let firstPageKeys: string[] = [];
+
   let previousPageKeys: string[] = [];
 
   let currentPage = 1;
@@ -1514,13 +1994,17 @@ async function checkPagination(
       await runGroup(
         `Chuyển sang trang ${pageNumber}`,
         result,
+
         async () => {
           const available =
             await isButtonAvailable(nextButton);
 
           if (!check(
             available,
-            `Trang ${pageNumber - 1}: Không thao tác được Próximo`,
+
+            `Trang ${pageNumber - 1}: ` +
+            `Không thao tác được Próximo`,
+
             result
           )) {
             return;
@@ -1538,6 +2022,7 @@ async function checkPagination(
           );
 
           currentPage = pageNumber;
+
           moved = true;
 
           console.log(`URL: ${page.url()}`);
@@ -1570,30 +2055,38 @@ async function checkPagination(
     await runGroup(
       `Trang ${pageNumber} - Phân trang`,
       result,
+
       async () => {
+
+        // Kiểm tra trang đầu tiên
         if (pageNumber === 1) {
           firstPageKeys = keys;
 
           check(
             !(await isButtonAvailable(previousButton)),
+
             'Trang 1 vẫn cho phép quay lại',
+
             result
           );
 
         } else {
+
+          // Kiểm tra dữ liệu thay đổi khi chuyển trang
           if (
             keys.length > 0 &&
             previousPageKeys.length > 0
           ) {
-            // Dữ liệu phải thay đổi khi chuyển trang
             check(
               JSON.stringify(keys) !==
               JSON.stringify(previousPageKeys),
+
               `Trang ${pageNumber}: Dữ liệu không thay đổi`,
+
               result
             );
 
-            // Không trùng bài với các trang trước
+            // Kiểm tra trùng bài với các trang trước
             const duplicates = [
               ...new Set(
                 keys.filter(key => allKeys.has(key))
@@ -1605,7 +2098,10 @@ async function checkPagination(
 
             check(
               duplicates.length === 0,
-              `Trang ${pageNumber}: Có ${duplicates.length} bài trùng với trang trước`,
+
+              `Trang ${pageNumber}: Có ${duplicates.length} ` +
+              `bài trùng với trang trước`,
+
               result
             );
 
@@ -1627,7 +2123,9 @@ async function checkPagination(
           // Kiểm tra nút Anterior
           check(
             await isButtonAvailable(previousButton),
+
             `Trang ${pageNumber}: Không thao tác được Anterior`,
+
             result
           );
         }
@@ -1637,7 +2135,9 @@ async function checkPagination(
           check(
             await isButtonAvailable(nextButton) ===
             config.expectNextOnPage2,
+
             'Trang 2: Trạng thái Próximo không đúng cấu hình',
+
             result
           );
         }
@@ -1646,7 +2146,9 @@ async function checkPagination(
         if (config.maxPages === 1) {
           check(
             !(await isButtonAvailable(nextButton)),
+
             'Nguồn chỉ có một trang nhưng vẫn cho phép đi tiếp',
+
             result
           );
         }
@@ -1672,13 +2174,16 @@ async function checkPagination(
     await runGroup(
       `Quay lại trang ${expectedPage}`,
       result,
+
       async () => {
         const available =
           await isButtonAvailable(previousButton);
 
         if (!check(
           available,
+
           `Trang ${currentPage}: Không thao tác được Anterior`,
+
           result
         )) {
           return;
@@ -1698,12 +2203,15 @@ async function checkPagination(
             ) ?? '1';
           },
           {
-            message: `Không quay lại được trang ${expectedPage}`,
+            message:
+              `Không quay lại được trang ${expectedPage}`,
+
             timeout: 10000
           }
         ).toBe(String(expectedPage));
 
         currentPage = expectedPage;
+
         moved = true;
       }
     );
@@ -1714,7 +2222,7 @@ async function checkPagination(
   }
 
   // -----------------------------------------------
-  // KIỂM TRA DỮ LIỆU SAU KHI QUAY LẠI
+  // KIỂM TRA DỮ LIỆU SAU KHI QUAY LẠI TRANG 1
   // Không kiểm tra lại hình ảnh và tiện ích
   // -----------------------------------------------
 
@@ -1725,6 +2233,7 @@ async function checkPagination(
     await runGroup(
       'Kiểm tra dữ liệu sau khi quay lại trang 1',
       result,
+
       async () => {
         const returnedArticles = await getArticles(
           page,
@@ -1746,7 +2255,9 @@ async function checkPagination(
           check(
             JSON.stringify(returnedKeys) ===
             JSON.stringify(firstPageKeys),
+
             'Dữ liệu trang 1 không khớp ban đầu',
+
             result
           );
 
@@ -1758,15 +2269,21 @@ async function checkPagination(
           );
         }
 
+        // Kiểm tra không thể quay lại từ trang 1
         check(
           !(await isButtonAvailable(previousButton)),
+
           'Trang 1 vẫn cho phép quay lại',
+
           result
         );
 
+        // Kiểm tra nút Próximo
         check(
           await isButtonAvailable(nextButton),
+
           'Thiếu nút Próximo sau khi quay lại trang 1',
+
           result
         );
       }
@@ -1776,7 +2293,8 @@ async function checkPagination(
   console.log('\n===== TỔNG KẾT PHÂN TRANG =====');
 
   console.log(
-    `Số trang đã kiểm tra: ${result.checkedPages}/${config.maxPages}`
+    `Số trang đã kiểm tra: ` +
+    `${result.checkedPages}/${config.maxPages}`
   );
 
   console.log(
@@ -1823,11 +2341,14 @@ function printSummary(
   console.log(`Nguồn tin: ${config.name}`);
 
   console.log(
-    `Số trang đã kiểm tra: ${result.checkedPages}/${config.maxPages}`
+    `Số trang đã kiểm tra: ` +
+    `${result.checkedPages}/${config.maxPages}`
   );
 
   console.log(`Nhóm PASS: ${passedGroups}`);
+
   console.log(`Nhóm FAIL: ${failedGroups}`);
+
   console.log(`Nhóm BLOCKED: ${blockedGroups}`);
 
   console.log(
@@ -1928,6 +2449,7 @@ for (const [index, config] of sources.entries()) {
 
   test(
     `${testId} - Kiểm tra nguồn tin ${config.name}`,
+
     async ({ page }) => {
       const startTime = Date.now();
 
@@ -1936,6 +2458,7 @@ for (const [index, config] of sources.entries()) {
         technicalErrors: [],
         warnings: [],
         groups: [],
+
         totalArticles: 0,
         validArticles: 0,
         oldArticles: 0,
@@ -1945,6 +2468,7 @@ for (const [index, config] of sources.entries()) {
         checkedPages: 0
       };
 
+      // Theo dõi lỗi website
       monitorWebsite(page, result);
 
       printHeader(
@@ -1958,6 +2482,7 @@ for (const [index, config] of sources.entries()) {
         await runGroup(
           'Truy cập nguồn tin',
           result,
+
           async () => {
             await openSource(page, config);
 
@@ -2005,11 +2530,15 @@ for (const [index, config] of sources.entries()) {
         ) {
           check(
             false,
-            `Chưa kiểm tra đủ số trang: ${result.checkedPages}/${config.maxPages}`,
+
+            `Chưa kiểm tra đủ số trang: ` +
+            `${result.checkedPages}/${config.maxPages}`,
+
             result
           );
         }
 
+        // In báo cáo tổng kết
         printSummary(
           testId,
           config,
@@ -2018,7 +2547,10 @@ for (const [index, config] of sources.entries()) {
         );
       }
 
-      // Tổng hợp lỗi cuối test
+      // ===============================================
+      // TỔNG HỢP NGUYÊN NHÂN FAIL CUỐI TEST
+      // ===============================================
+
       const allErrors = [
         ...result.errors,
         ...result.technicalErrors
@@ -2037,9 +2569,13 @@ for (const [index, config] of sources.entries()) {
         );
       }
 
+      // Đánh dấu test FAIL nếu có lỗi
       expect(
         allErrors,
-        `${config.name} có ${allErrors.length} lỗi:\n${allErrors.join('\n')}`
+
+        `${config.name} có ${allErrors.length} lỗi:\n` +
+        `${allErrors.join('\n')}`
+
       ).toHaveLength(0);
     }
   );
