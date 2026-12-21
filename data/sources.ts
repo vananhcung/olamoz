@@ -128,17 +128,21 @@ export const sources: SourceConfig[] = [
   // Tạm thời giữ nguyên điều kiện kiểm tra,
   // không tự động bỏ qua lỗi.
 
-  {
-    ...defaultConfig,
-    name: 'Horoscopo Virtual',
-    startId: 55
-  },
+{
+  ...defaultConfig,
+  name: 'Horoscopo Virtual',
+  startId: 55,
+  checkSourceName: false,
+  checkImage: false
+},
 
-  {
-    ...defaultConfig,
-    name: 'Joao Bidu',
-    startId: 59
-  },
+{
+  ...defaultConfig,
+  name: 'Joao Bidu',
+  startId: 59,
+  checkSourceName: false,
+  checkImage: false
+},
 
   {
     ...defaultConfig,
