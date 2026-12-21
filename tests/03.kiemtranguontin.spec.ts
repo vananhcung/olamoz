@@ -2570,13 +2570,16 @@ for (const [index, config] of sources.entries()) {
       }
 
       // Đánh dấu test FAIL nếu có lỗi
-      expect(
-        allErrors,
+     expect(
+  allErrors,
 
-        `${config.name} có ${allErrors.length} lỗi:\n` +
-        `${allErrors.join('\n')}`
+  `${config.name} có ${allErrors.length} lỗi:\n` +
 
-      ).toHaveLength(0);
+  allErrors
+    .map(error => `[TEST_DETAIL] ${error}`)
+    .join('\n')
+
+).toHaveLength(0);
     }
   );
 }
