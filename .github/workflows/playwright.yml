@@ -232,7 +232,27 @@ jobs:
 
                   if reason not in reasons:
                       reasons.append(reason)
+              # Ưu tiên nguyên nhân lỗi chi tiết
+              remaining_messages = []
 
+              for message in messages:
+
+                  details = re.findall(
+                      r"(?im)^[ \t]*(?:Error:[ \t]*)?\[(?:HOME_DETAIL|TEST_DETAIL)\][ \t]*([^\r\n]+)",
+                      message
+                  )
+
+                  if details:
+
+                      for detail in details:
+
+                          add_reason(detail.strip())
+
+                  else:
+
+                      remaining_messages.append(message)
+
+              messages = remaining_messages
               # ======================================
               # 5.1. NHẬN DIỆN LỖI OTP
               # ======================================
