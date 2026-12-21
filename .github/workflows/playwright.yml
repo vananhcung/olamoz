@@ -312,6 +312,18 @@ jobs:
 
                       if not line:
                           continue
+                      # Ưu tiên nguyên nhân lỗi chi tiết của TC02
+                      home_detail = re.search(
+                          r"\[HOME_DETAIL\]\s*(.+)$",
+                          line,
+                          re.IGNORECASE
+                      )
+
+                      if home_detail:
+                          add_reason(
+                              home_detail.group(1).strip()
+                          )
+                          continue
 
                       # Bỏ thông tin kỹ thuật dư thừa
                       if lower.startswith((
