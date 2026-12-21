@@ -2470,15 +2470,17 @@ test(
     // ĐÁNH GIÁ KẾT QUẢ CUỐI CÙNG
     // =============================================
 
-    expect(
+   expect(
 
-      result.errors,
+  result.errors,
 
-      `Phát hiện ${result.errors.length} lỗi:\n` +
+  `Phát hiện ${result.errors.length} lỗi:\n` +
 
-      result.errors.join('\n')
+  result.errors
+    .map(error => `[TEST_DETAIL] ${error}`)
+    .join('\n')
 
-    ).toHaveLength(0);
+).toHaveLength(0);
 
   }
 
