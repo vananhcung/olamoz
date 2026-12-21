@@ -122,7 +122,10 @@ console.log('[INFO] Đã nhấn nút Enviar OTP');
     const otpInputs = page.locator('input[maxlength="1"]:visible');
 
   // Chờ hiển thị đầy đủ 6 ô nhập OTP
-await expect(otpInputs).toHaveCount(6, {
+await expect(
+  otpInputs,
+  '[TEST_DETAIL] Không hiển thị đầy đủ 6 ô nhập OTP'
+).toHaveCount(6, {
   timeout: 30000
 });
 
