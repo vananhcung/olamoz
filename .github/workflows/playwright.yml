@@ -44,7 +44,7 @@ jobs:
       # ==========================================
 
       - name: Run Playwright tests
-        run: xvfb-run -a npx playwright test --workers=2 --reporter=line,json,html
+        run: xvfb-run -a npx playwright test --workers=1 --reporter=line,json,html
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
           PLAYWRIGHT_HTML_OPEN: never
@@ -228,8 +228,49 @@ jobs:
 
               reasons = []
 
-              def add_reason(reason):
+                       def add_reason(reason):
 
+                  reason = reason.strip()
+
+                  # Gộp lỗi bài viết quá 7 ngày
+                  if re.fullmatch(
+                      r"Nguồn tin .+? - Trang \d+:\s*Có \d+ bài quá 7 ngày:?",
+                      reason,
+                      re.IGNORECASE
+                  ):
+                      reason = "Thời gian đăng bài quá 7 ngày"
+
+                  # Gộp lỗi nhiệt độ
+                  temperature = re.fullmatch(
+                      r"Nguồn tin .+? - Trang \d+ - Thời tiết \(Tempo\):\s*Nhiệt độ đang hiển thị (null|undefined|NaN)\.?",
+                      reason,
+                      re.IGNORECASE
+                  )
+
+                  if temperature:
+
+                      value = temperature.group(1).lower()
+
+                      if value == "nan":
+                          value = "NaN"
+
+                      reason = f"Thời tiết: Nhiệt độ đang hiển thị {value}"
+
+                  # Rút gọn lỗi HTTP
+                  http_error = re.search(
+                      r"\bHTTP\s*[:=]?\s*([45]\d{2})\b",
+                      reason,
+                      re.IGNORECASE
+                  )
+
+                  if http_error:
+
+                      reason = (
+                          "Website hoặc tài nguyên trả về HTTP "
+                          + http_error.group(1)
+                      )
+
+                  # Không hiển thị nguyên nhân trùng lặp
                   if reason not in reasons:
                       reasons.append(reason)
               # Ưu tiên nguyên nhân lỗi chi tiết

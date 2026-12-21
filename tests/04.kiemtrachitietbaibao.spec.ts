@@ -757,13 +757,44 @@ async function loginByOTP(
 
     console.log('[INFO] Bắt đầu gửi OTP');
 
-    await sendOTP.click({
-      timeout: 15000
-    });
+// Chờ máy chủ phản hồi sau khi nhấn gửi OTP
+const [sendOTPResponse] = await Promise.all([
 
+  page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === '/send-otp',
+    {
+      timeout: 30000
+    }
+  ),
+
+  sendOTP.click({
+    timeout: 15000
+  }).then(() => {
     result.otpCount++;
+  })
 
-    console.log('[PASS] Đã nhấn nút Enviar OTP');
+]);
+
+// Chờ phản hồi hoàn tất
+await sendOTPResponse.finished();
+
+// Kiểm tra phản hồi từ máy chủ
+if (!sendOTPResponse.ok()) {
+
+  throw new Error(
+    `Gửi OTP thất bại: HTTP ${sendOTPResponse.status()}`
+  );
+
+}
+
+console.log('[PASS] Đã nhấn nút Enviar OTP');
+
+console.log(
+  `[PASS] Máy chủ phản hồi HTTP ${sendOTPResponse.status()}`
+);
+
+console.log('[INFO] Bắt đầu kiểm tra màn hình OTP');
 
     // ---------------------------------------------
     // 9.7. Chờ hiển thị đầy đủ 6 ô OTP

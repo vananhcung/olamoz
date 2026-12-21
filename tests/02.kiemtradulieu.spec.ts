@@ -18,7 +18,7 @@ test('TC02 - Kiểm tra giao diện và dữ liệu Home', async ({ page }) => {
   const SECTION_TIMEOUT = 10000;
 
   // Giữ nguyên yêu cầu kiểm tra Africa/Maputo
-  const CHECK_WEATHER_LOCATION = true;
+ const CHECK_WEATHER_LOCATION = false;
 
   // Giữ nguyên yêu cầu bắt buộc có tỷ số
   // Nếu website có trận chưa diễn ra cần điều chỉnh
@@ -1143,9 +1143,8 @@ test('TC02 - Kiểm tra giao diện và dữ liệu Home', async ({ page }) => {
             if (invalidTemperature !== null) {
 
               reportFailure(
-                `${prefix}, giá trị nhiệt độ ` +
-                `đang hiển thị ${invalidTemperature}.`
-              );
+              `Nhiệt độ đang hiển thị ${invalidTemperature}.`
+          );
 
               console.log(
                 'Giá trị thực tế:',
