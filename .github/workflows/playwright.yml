@@ -255,7 +255,36 @@ jobs:
                           value = "NaN"
 
                       reason = f"Thời tiết: Nhiệt độ đang hiển thị {value}"
+                  # Phân biệt lỗi thiếu và không hợp lệ
+                  if reason.endswith(": Thiếu chuyên mục"):
+                      reason = "Thiếu danh mục bài viết"
 
+                  if re.fullmatch(
+                      r"Nguồn tin .+? - Trang \d+: Có \d+ bài thiếu thời gian đăng:?",
+                      reason,
+                      re.IGNORECASE
+                  ):
+                      reason = "Thiếu thời gian đăng bài"
+
+                  if re.fullmatch(
+                      r"Nguồn tin .+? - Trang \d+: Có \d+ bài có thời gian đăng không hợp lệ:?",
+                      reason,
+                      re.IGNORECASE
+                  ):
+                      reason = "Thời gian đăng bài không hợp lệ"
+
+                  # Phân biệt dữ liệu tiện ích bị thiếu
+                  widget_missing = re.fullmatch(
+                      r"Nguồn tin .+? - Trang \d+ - (Bóng đá|Thời tiết|Tỷ giá) \([^)]+\):\s*(?:Không tìm thấy tiện ích hoặc dữ liệu hiển thị|Dữ liệu rỗng)",
+                      reason,
+                      re.IGNORECASE
+                  )
+
+                  if widget_missing:
+                      reason = (
+                          f"Thiếu dữ liệu "
+                          f"{widget_missing.group(1).lower()}"
+                      )
                   # Rút gọn lỗi HTTP
                   http_error = re.search(
                       r"\bHTTP\s*[:=]?\s*([45]\d{2})\b",

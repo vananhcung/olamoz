@@ -910,6 +910,7 @@ function checkArticleDates(
   const timestamps: number[] = [];
 
   const overdue: string[] = [];
+  const missingList: string[] = [];
   const invalidList: string[] = [];
   const futureList: string[] = [];
 
@@ -928,23 +929,38 @@ function checkArticleDates(
     // KHÔNG ĐỌC ĐƯỢC THỜI GIAN ĐĂNG
     // -----------------------------------------------
 
-    if (!published) {
-      invalid++;
+        if (!published) {
 
+      invalid++;
       result.invalidDates++;
 
-      const actualDate =
-        article.text.match(DATE_PATTERN)?.[0] ??
-        article.text.match(
-          /\b(?:null|undefined|NaN)\s+\S+\s+atr[aá]s/i
-        )?.[0] ??
-        'Thiếu hoặc sai định dạng ngày giờ.';
+      // Tìm dữ liệu ngày đăng, không lấy từ tiêu đề
+      const actualDate = article.lines
+        .filter(line =>
+          normalize(line) !== normalize(article.title)
+        )
+        .find(line =>
+          /\d{1,2}\/\d{1,2}\/\d{2,4}|\b\d{1,2}:\d{2}\b|\batr[aá]s\b|\bpublicad[oa]\b/i.test(line)
+        );
 
-      const detail =
-        `Bài ${i + 1} "${article.title}": ` +
-        `Không đọc được thời gian đăng. ${actualDate}`;
+      let detail: string;
 
-      invalidList.push(detail);
+      if (!actualDate) {
+
+        detail =
+          `Bài ${i + 1}: Thiếu thời gian đăng bài`;
+
+        missingList.push(detail);
+
+      } else {
+
+        detail =
+          `Bài ${i + 1}: Thời gian đăng bài không hợp lệ. ` +
+          `Giá trị thực tế: ${actualDate}`;
+
+        invalidList.push(detail);
+
+      }
 
       console.error(`[FAIL] ${sourceLabel}: ${detail}`);
 
@@ -1040,14 +1056,25 @@ function checkArticleDates(
   }
 
   // Gộp lỗi theo từng nhóm
-  check(
-    invalidList.length === 0,
+  // Kiểm tra thiếu thời gian đăng
+check(
+  missingList.length === 0,
 
-    `${sourceLabel}: Có ${invalidList.length} bài ` +
-    `không đọc được ngày đăng:\n${invalidList.join('\n')}`,
+  `${sourceLabel}: Có ${missingList.length} bài ` +
+  `thiếu thời gian đăng:\n${missingList.join('\n')}`,
 
-    result
-  );
+  result
+);
+
+// Kiểm tra thời gian đăng không hợp lệ
+check(
+  invalidList.length === 0,
+
+  `${sourceLabel}: Có ${invalidList.length} bài ` +
+  `có thời gian đăng không hợp lệ:\n${invalidList.join('\n')}`,
+
+  result
+);
 
   check(
     overdue.length === 0,
