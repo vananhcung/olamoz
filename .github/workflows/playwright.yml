@@ -232,9 +232,10 @@ jobs:
 
                   reason = reason.strip()
 
-                  # Gộp lỗi bài viết quá 7 ngày
+                 # Gộp lỗi bài viết quá 7 ngày của tất cả test case
                   if re.fullmatch(
-                      r"Nguồn tin .+? - Trang \d+:\s*Có \d+ bài quá 7 ngày:?",
+                      r"Nguồn tin .+? - Trang \d+:\s*Có \d+ bài quá 7 ngày:?"
+                      r"|Tại màn hình Home, .+? đã quá 7 ngày\.\s*Thời gian đăng thực tế: .+",
                       reason,
                       re.IGNORECASE
                   ):
