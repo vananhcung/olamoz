@@ -556,85 +556,117 @@ test('TC02 - Kiểm tra giao diện và dữ liệu Home', async ({ page }) => {
               // 5.4. Tìm thời gian đăng bài
               // ----------------------------------------
 
-              const time = sourceAndTime.match(
-                /(\d+)\s*(segundos?|minutos?|horas?|dias?|semanas?|m[eê]s|meses|anos?)\s+atr[aá]s/i
-              );
+              // 5.4. Tìm thời gian đăng bài
 
-              if (!time) {
+const relativeTime = sourceAndTime.match(
+  /(\d+)\s*(segundos?|minutos?|horas?|dias?|semanas?|m[eê]s|meses|anos?)\s+atr[aá]s/i
+);
 
-                const invalidTime = sourceAndTime.match(
-                  /\b(null|undefined|NaN)\b/i
-                );
+const absoluteTime = sourceAndTime.match(
+  /(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/
+);
 
-                if (invalidTime) {
+const time = relativeTime || absoluteTime;
 
-                  reportFailure(
-                    `${articleName}, dữ liệu nguồn tin ` +
-                    `hoặc thời gian đang hiển thị ` +
-                    `${invalidTime[0]}.`
-                  );
+if (!time) {
 
-                } else {
+  const invalidTime = sourceAndTime.match(
+    /\b(null|undefined|NaN)\b/i
+  );
 
-                  reportFailure(
-                    `${articleName} không tìm thấy ` +
-                    `thời gian đăng bài hợp lệ. ` +
-                    `Dữ liệu thực tế: ${sourceAndTime}.`
-                  );
+  if (invalidTime) {
 
-                }
+    reportFailure(
+      `${articleName}: Thời gian đăng bài đang hiển thị ${invalidTime[0]}.`
+    );
 
-              } else {
+  } else {
 
-                const value = Number(time[1]);
+    reportFailure(
+      `${articleName}: Không tìm thấy thời gian đăng bài hợp lệ.`
+    );
 
-                const unit = time[2];
+  }
 
-                // --------------------------------------
-                // 5.5. Kiểm tra tên nguồn tin
-                // --------------------------------------
+} else {
 
-                const source = sourceAndTime
-                  .replace(time[0], '')
-                  .trim();
+  // 5.5. Kiểm tra nguồn tin
 
-                validateRequiredField(
-                  source,
-                  articleName,
-                  'tên nguồn tin'
-                );
+  const source = sourceAndTime
+    .replace(time[0], '')
+    .trim();
 
-                // --------------------------------------
-                // 5.6. Kiểm tra bài viết quá 7 ngày
-                // --------------------------------------
+  validateRequiredField(
+    source,
+    articleName,
+    'tên nguồn tin'
+  );
 
-                const days = convertToDays(value, unit);
+  // 5.6. Tính số ngày đăng bài
 
-                console.log('Nguồn tin:', source);
+  let days = NaN;
 
-                console.log('Thời gian đăng:', time[0]);
+  if (relativeTime) {
 
-                console.log('Số ngày:', days.toFixed(2));
+    days = convertToDays(
+      Number(relativeTime[1]),
+      relativeTime[2]
+    );
 
-                if (!Number.isFinite(days)) {
+  } else if (absoluteTime) {
 
-                  reportFailure(
-                    `${articleName} không thể xác định ` +
-                    `số ngày đăng bài.`
-                  );
+    const day = Number(absoluteTime[1]);
+    const month = Number(absoluteTime[2]);
+    const year = Number(absoluteTime[3]);
+    const hour = Number(absoluteTime[4]);
+    const minute = Number(absoluteTime[5]);
 
-                } else if (days > MAX_DAYS) {
+    const date = new Date(
+      Date.UTC(year, month - 1, day, hour, minute)
+    );
 
-                  oldArticles++;
+    // Kiểm tra ngày giờ có hợp lệ không
+    if (
+      date.getUTCDate() === day &&
+      date.getUTCMonth() === month - 1 &&
+      date.getUTCFullYear() === year &&
+      date.getUTCHours() === hour &&
+      date.getUTCMinutes() === minute
+    ) {
 
-                  reportFailure(
-                    `${articleName} đã quá ${MAX_DAYS} ngày. ` +
-                    `Thời gian đăng thực tế: ${time[0]}.`
-                  );
+      // Mozambique sử dụng múi giờ UTC+2
+      const publishedTime =
+        date.getTime() - 2 * 60 * 60 * 1000;
 
-                }
+      days =
+        (Date.now() - publishedTime) / 86400000;
 
-              }
+    }
+
+  }
+
+  console.log('Nguồn tin:', source);
+  console.log('Thời gian đăng:', time[0]);
+  console.log('Số ngày:', days.toFixed(2));
+
+  if (!Number.isFinite(days) || days < 0) {
+
+    reportFailure(
+      `${articleName}: Thời gian đăng bài không hợp lệ.`
+    );
+
+  } else if (days > MAX_DAYS) {
+
+    oldArticles++;
+
+    reportFailure(
+      `${articleName} đã quá ${MAX_DAYS} ngày. ` +
+      `Thời gian đăng thực tế: ${time[0]}.`
+    );
+
+  }
+
+}
 
             }
 
